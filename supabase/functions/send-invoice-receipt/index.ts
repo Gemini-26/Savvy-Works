@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
+import { buildInvoiceEmail, loadInvoiceEmailCompany } from '../_shared/invoiceEmail.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
     // create-payfast-payment, since this runs with the service-role key.
     const { data: invoice, error: invoiceError } = await adminClient
       .from('invoices')
-      .select('id, invoice_ref, title, total, payment_status, company_id, customers ( customer_name, email )')
+      .select('id, invoice_ref, title, total, subtotal, tax_total, issue_date, due_date, paid_at, payment_status, payment_method, company_id, customers ( customer_name, email )')
       .eq('id', invoice_id)
       .eq('company_id', callerProfile.company_id)
       .maybeSingle()
@@ -84,16 +85,14 @@ Deno.serve(async (req) => {
     }
 
     const customerName = invoice.customers?.customer_name || 'there'
-    const label = invoice.title || invoice.invoice_ref || 'your invoice'
-    const paidLine = invoice.payment_status === 'paid'
-      ? `<p>Thank you for your payment of <strong>R${Number(invoice.total).toFixed(2)}</strong> for ${label}. Please find your receipt attached.</p>`
-      : `<p>Please find your invoice for ${label} attached.</p>`
+    const company = await loadInvoiceEmailCompany(adminClient, callerProfile.company_id)
+    const { subject, html } = buildInvoiceEmail({ invoice, customerName, company })
 
     const sent = await sendEmail({
-      fromName: 'Savvy Civils and Plumbing',
+      fromName: company.name,
       to: recipientEmail,
-      subject: `Receipt for ${invoice.invoice_ref || label}`,
-      html: `<p>Hi ${customerName},</p>${paidLine}<p>If you have any questions, just reply to this email.</p>`,
+      subject,
+      html,
       attachments: [{
         filename: `${invoice.invoice_ref || 'invoice'}.pdf`,
         contentBase64: pdf_base64,
