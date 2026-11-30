@@ -8,6 +8,7 @@ import { fetchTeamMembers, createTeamMember, updateTeamMember, setTeamMemberActi
 import { fetchOpenTeamShifts, onTeamShiftChange } from '../../../shared/services/teamShiftService'
 import { formatTime } from '../../../shared/utils/formatDate'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
+import ConvertTeamMemberModal from '../components/ConvertTeamMemberModal'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
@@ -22,6 +23,7 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
   const [form, setForm] = useState({ full_name: '', phone: '', role_title: '' })
   const [editingId, setEditingId] = useState(null)
   const [editForm, setEditForm] = useState({ full_name: '', phone: '', role_title: '' })
+  const [converting, setConverting] = useState(null)
 
   async function load() {
     setLoading(true)
@@ -262,6 +264,15 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
                         >
                           Edit
                         </button>
+                        {m.is_active && !m.is_casual && (
+                          <button
+                            onClick={() => setConverting(m)}
+                            className="text-xs font-medium text-emerald-600 hover:text-emerald-800 mr-3"
+                            title="Give them a login as a technician or admin"
+                          >
+                            Make user
+                          </button>
+                        )}
                         <button
                           onClick={() => handleToggleActive(m)}
                           className="text-xs font-medium text-blue-600 hover:text-blue-800"
@@ -276,6 +287,18 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {converting && (
+        <ConvertTeamMemberModal
+          member={converting}
+          clockedIn={!!clockedIn[converting.id]}
+          onClose={() => setConverting(null)}
+          onConverted={({ profileId }) => {
+            setConverting(null)
+            navigate(profileId ? `/users/${profileId}` : '/users/active')
+          }}
+        />
       )}
     </PageContainer>
   )

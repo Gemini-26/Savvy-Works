@@ -1,6 +1,7 @@
 import { supabase } from '../../../lib/supabase'
 import { getCurrentProfile } from '../../../services/authService'
 import { logActivity } from '../../../shared/services/activityService'
+import { callCreateUser } from './profileService'
 
 // Team members are labourers/helpers a technician can bring on site.
 // They have no login of their own and aren't fixed to a single
@@ -228,4 +229,38 @@ export async function fetchTeamMemberOnSiteSessions(teamMemberId, limit = 200) {
       }
     })
     .sort((x, y) => new Date(y.actual_start) - new Date(x.actual_start))
+}
+
+// A password nobody knows, for "set it later": the login exists but can't
+// be used until an admin sets a real one (User page › Change Password).
+function unguessablePassword() {
+  const bytes = new Uint8Array(24)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') + 'Aa1!'
+}
+
+// Promote a team member (no login) to an app user (login + profile) as a
+// technician or admin. The team member row is deactivated rather than
+// deleted so their clock-ins, on-site hours and documents are kept.
+// Returns the new user's profile id (null if it can't be looked up).
+export async function convertTeamMemberToUser(member, { email, phone, role, password }) {
+  if (!['technician', 'admin'].includes(role)) throw new Error('Pick Technician or Admin.')
+
+  const { id: authUserId } = await callCreateUser({
+    email,
+    password: password || unguessablePassword(),
+    full_name: member.full_name,
+    role,
+    phone: phone || null,
+  })
+
+  // The login exists now; a failure below must not hide that from the admin.
+  try {
+    await setTeamMemberActive(member.id, false)
+  } catch (err) {
+    throw new Error(`${member.full_name} is now a user, but their team member record could not be deactivated (${err.message}). Deactivate it by hand.`)
+  }
+
+  const { data } = await supabase.from('profiles').select('id').eq('auth_user_id', authUserId).maybeSingle()
+  return { profileId: data?.id ?? null }
 }
