@@ -25,7 +25,7 @@ function Person({ p, now, onClockOut, outBusyId }) {
         In {formatClockTime(p.clockIn)} · {formatSince(now - new Date(p.clockIn).getTime())}
       </p>
       {p.place && <p className="text-[10px] text-gray-500 leading-tight break-words">{p.place}</p>}
-      {p.teamShift && onClockOut && (
+      {p.teamShift && p.canClockOut && onClockOut && (
         <button
           type="button"
           disabled={outBusyId === p.teamShift.id}

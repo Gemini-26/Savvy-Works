@@ -14,6 +14,7 @@ import { useFloatingBubble } from '../hooks/useFloatingBubble'
 import ClockedInColumns from './ClockedInColumns'
 import ClockInNotice from './ClockInNotice'
 import { useSettings } from '../../modules/settings/settingsStore'
+import { teamClockRules, canClockOutTeamShift } from '../utils/teamClockRules'
 
 function formatElapsed(ms) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -117,6 +118,8 @@ export default function ClockBubble() {
   // sees is set in General Settings › Technician App (default: everyone).
   const seeAllLeaders = isAdmin || techView.clockLeaders !== 'own'
   const seeAllAssistants = isAdmin || techView.clockAssistants !== 'own'
+  // What they may do to team members (General Settings › Technician App).
+  const teamRules = teamClockRules(profile, isAdmin, techView)
 
   // Team members (no login), clocked in by a technician.
   const teamShifts = seeAllAssistants ? openTeamShifts : openTeamShifts.filter(t => t.clocked_in_by === profile?.id)
@@ -143,6 +146,7 @@ export default function ClockBubble() {
       clockIn: t.clock_in,
       place: (t.mode === 'drop_off' || t.site_label) ? `${t.mode === 'drop_off' ? 'Drop-off' : 'Job'}${t.site_label ? `: ${t.site_label}` : ''}` : null,
       teamShift: t,
+      canClockOut: canClockOutTeamShift(teamRules, t, profile?.id),
     })
   }
   assistants.sort((a, b) => new Date(a.clockIn) - new Date(b.clockIn))
@@ -351,28 +355,34 @@ export default function ClockBubble() {
 
           {/* Team members have no login, so the person holding the phone
               clocks them in and out. */}
+          {(teamRules.canClockIn || teamNote) && (
           <div className="mt-3 pt-3 border-t border-gray-100 space-y-2">
             <span className="block text-xs font-bold text-gray-900 uppercase tracking-wide">Team</span>
-            <button
-              type="button"
-              onClick={() => withNotice(() => openTeamModal('with'))}
-              className="w-full flex items-center justify-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-lg"
-            >
-              <UserPlus size={14} /> Clock-in Team member
-            </button>
-            <button
-              type="button"
-              onClick={() => withNotice(() => openTeamModal('dropoff'))}
-              className="w-full flex items-center justify-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-lg"
-            >
-              <Truck size={14} /> Drop-off and clock-in Team member
-            </button>
+            {teamRules.canClockIn && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => withNotice(() => openTeamModal('with'))}
+                  className="w-full flex items-center justify-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-lg"
+                >
+                  <UserPlus size={14} /> Clock-in Team member
+                </button>
+                <button
+                  type="button"
+                  onClick={() => withNotice(() => openTeamModal('dropoff'))}
+                  className="w-full flex items-center justify-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-lg"
+                >
+                  <Truck size={14} /> Drop-off and clock-in Team member
+                </button>
+              </>
+            )}
 
             {teamNote && (
               <p className={`text-[11px] ${teamNote.tone === 'green' ? 'text-emerald-700' : 'text-amber-700'}`}>{teamNote.text}</p>
             )}
 
           </div>
+          )}
 
           <div className="mt-3 pt-3 border-t border-gray-100">
             <span className="block text-xs font-bold text-gray-900 uppercase tracking-wide mb-2">
@@ -426,7 +436,7 @@ export default function ClockBubble() {
           heading={teamModal === 'dropoff' ? 'Drop-off and clock-in' : 'Clock-in Team member'}
           intro={teamModal === 'dropoff'
             ? 'Pick who you are dropping off, and the job site below (or add one that is not listed). They are clocked in at that site from now.'
-            : 'Pick who is with you, and the job number they are working on below (or add one that is not listed). They are clocked in from now, until you or another technician clocks them out.'}
+            : 'Pick who is with you, and the job number they are working on below (or add one that is not listed). They are clocked in from now until they are clocked out.'}
           confirmLabel={n => (n > 0
             ? `${teamModal === 'dropoff' ? 'Drop off & clock in' : 'Clock in'} ${n} team member${n === 1 ? '' : 's'}`
             : 'Pick a team member')}

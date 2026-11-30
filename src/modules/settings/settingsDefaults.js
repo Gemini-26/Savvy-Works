@@ -144,6 +144,15 @@ export const DEFAULT_SETTINGS = {
     // button (admins always see everyone). 'all' or 'own'.
     clockLeaders: 'all',     // Team Leaders: everyone, or only themselves
     clockAssistants: 'all',  // Assistants: everyone, or only the ones they clocked in
+    // What a technician may do to team members on the clock button (admins
+    // can always do everything). The database enforces the same rules — keep
+    // these defaults in step with migration 20261130110000.
+    //   Team Leaders (never team members):
+    teamClockInLeaders: true,
+    teamClockOutLeaders: 'own',  // 'all' | 'own' (ones they clocked in) | 'none'
+    //   Users who used to be team members — never 'all':
+    teamClockInFormer: true,
+    teamClockOutFormer: 'none',  // 'own' | 'none'
     // Red-and-black pop-up shown before every clock-in from the clock button.
     clockNoticeOn: true,
     clockNotice: "🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️\nPLEASE NOTE THAT EVERYONE NOW HAS THEIR OWN LOG-IN CREDENTIALS, PLEASE INFORM EACH ASSISTANT/LABOURER/PAINTER/PLUMBER/TILER TO CLOCK-IN ON THEIR OWN CELL PHONES or please allow them to use your phone to clock themselves in.\n🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️",

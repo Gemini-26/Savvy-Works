@@ -319,6 +319,28 @@ export const SECTIONS = [
         ],
       },
       {
+        title: 'Clock button — what a technician can do to team members',
+        fields: [
+          {
+            key: 'technicianApp.teamClockInLeaders', label: 'Team Leaders can clock in team members', type: 'toggle',
+            help: 'Shows "Clock-in Team member" and "Drop-off and clock-in Team member" to Team Leaders (users who were never team members).',
+          },
+          {
+            key: 'technicianApp.teamClockOutLeaders', label: 'Team Leaders can clock out', type: 'select',
+            options: [['all', 'Anyone'], ['own', 'Only people they clocked in'], ['none', 'Nobody']],
+          },
+          {
+            key: 'technicianApp.teamClockInFormer', label: 'Former team members can clock in team members', type: 'toggle',
+            help: 'Users who used to be team members (converted with "Make user").',
+          },
+          {
+            key: 'technicianApp.teamClockOutFormer', label: 'Former team members can clock out', type: 'select',
+            options: [['none', 'Nobody'], ['own', 'Only people they clocked in']],
+            help: 'Former team members can never clock out someone another person clocked in. Admins can always clock anyone in or out. The database enforces these rules too.',
+          },
+        ],
+      },
+      {
         title: 'Clock-in notice',
         fields: [
           { key: 'technicianApp.clockNoticeOn', label: 'Show the notice', type: 'toggle', help: 'A big red-and-black pop-up before every clock-in from the clock button (own clock-in and team member clock-ins). People tap "I understand" to carry on.' },
