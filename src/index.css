@@ -25,6 +25,19 @@ html, body, #root {
   max-width: 100%;
 }
 
+/* ── Phone safe areas ────────────────────────────────────────────────────
+   The Android app draws edge-to-edge, behind the status bar and the phone's
+   back / home / menu buttons. Capacitor 8 writes their heights to
+   --safe-area-inset-*; browsers on notched phones use env(). --sat / --sab are
+   0 on desktop, so these utilities only add room where a phone needs it. */
+:root {
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+@utility pt-safe-3 { padding-top: calc(0.75rem + var(--sat)); }
+@utility pb-safe-2 { padding-bottom: calc(0.5rem + var(--sab)); }
+@utility pb-safe-24 { padding-bottom: calc(6rem + var(--sab)); }
+
 /* Utility: hide scrollbar on overflow-x navs */
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }

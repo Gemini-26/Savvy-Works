@@ -10,6 +10,7 @@ import { fetchFaceEnrolment } from '../services/faceService'
 import { preloadFaceEngine } from '../utils/faceEngine'
 import SelectTeamModal from '../../modules/technician/components/SelectTeamModal'
 import JobSitePicker from './JobSitePicker'
+import { useFloatingBubble } from '../hooks/useFloatingBubble'
 
 function formatElapsed(ms) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -48,6 +49,7 @@ export default function ClockBubble() {
   const [teamError, setTeamError] = useState(null)
   const [teamNote, setTeamNote] = useState(null)         // { tone: 'green' | 'amber', text }
   const [outBusyId, setOutBusyId] = useState(null)
+  const bubble = useFloatingBubble()
 
   useEffect(() => {
     if (!profile?.id) return
@@ -213,9 +215,13 @@ export default function ClockBubble() {
   )
 
   return (
-    <div className="fixed bottom-20 lg:bottom-6 right-4 z-[9997] select-none">
+    <div className="fixed z-[9997] select-none" style={bubble.style}>
+      <div className="relative">
       {open && (
-        <div className="mb-2 w-64 bg-white border border-gray-200 rounded-xl shadow-xl p-4 max-h-[75vh] overflow-y-auto">
+        <div
+          className={`absolute ${bubble.placement.above ? 'bottom-full mb-2' : 'top-full mt-2'} ${bubble.placement.alignLeft ? 'left-0' : 'right-0'} w-64 bg-white border border-gray-200 rounded-xl shadow-xl p-4 overflow-y-auto`}
+          style={{ maxHeight: bubble.placement.maxHeight }}
+        >
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-gray-900 uppercase tracking-wide">Work Shift</span>
             <button onClick={() => setOpen(false)} className="text-gray-400 hover:text-gray-600">
@@ -342,12 +348,26 @@ export default function ClockBubble() {
               </div>
             )}
           </div>
+
+          <p className="mt-3 pt-2 border-t border-gray-100 text-[10px] text-gray-400 leading-snug">
+            In the way? Drag the clock button anywhere on the screen.
+            {bubble.moved && (
+              <button type="button" onClick={bubble.resetPosition} className="ml-1 text-blue-600 font-semibold">
+                Put it back
+              </button>
+            )}
+          </p>
         </div>
       )}
 
       <button
-        onClick={() => setOpen(o => !o)}
+        ref={bubble.buttonRef}
+        {...bubble.handlers}
+        onClick={() => { if (!bubble.consumeDragClick()) setOpen(o => !o) }}
+        style={{ touchAction: 'none' }}
+        title="Tap to open · drag to move"
         className={`flex items-center gap-2 rounded-full shadow-lg px-3 py-2.5 font-mono text-sm font-semibold transition-colors
+          ${bubble.dragging ? 'cursor-grabbing ring-2 ring-blue-400 scale-105' : 'cursor-grab'}
           ${shift ? 'bg-emerald-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}
       >
         <Clock size={16} className={shift ? 'animate-pulse' : ''} />
@@ -361,6 +381,7 @@ export default function ClockBubble() {
           </span>
         )}
       </button>
+      </div>
 
       {teamModal && (
         <SelectTeamModal

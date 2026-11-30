@@ -225,7 +225,7 @@ export default function GeneralSettingsPage() {
 
       {/* ── Save bar ─────────────────────────────────────────────────── */}
       {dirty && !readOnly && (
-        <div className="sticky bottom-3 z-30">
+        <div className="sticky bottom-3 z-30" data-clock-avoid>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-lg">
             <span className="flex items-center gap-2 text-sm text-gray-700">
               <span className="h-2 w-2 rounded-full bg-amber-500" /> You have unsaved changes
