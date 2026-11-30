@@ -1,5 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
+import { loadCompanyBrand } from '../_shared/emailLayout.ts'
+import { buildOnRouteEmail } from '../_shared/jobEmails.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,17 +16,11 @@ const adminClient = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
 
-// Job text is typed by staff and ends up in an email body, so it's escaped.
-function esc(value: unknown) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
-// Only statuses worth telling the customer about get a message here —
+// Only statuses worth telling the customer about get an email here —
 // keep this in sync with CUSTOMER_NOTIFIED_STATUSES in
 // src/shared/constants/appointmentStatuses.js.
-const MESSAGES: Record<string, (jobLabel: string) => string> = {
-  on_route: (jobLabel) => `Your technician is on the way for ${jobLabel}.`,
+const MESSAGES: Record<string, typeof buildOnRouteEmail> = {
+  on_route: buildOnRouteEmail,
 }
 
 Deno.serve(async (req) => {
@@ -86,7 +82,7 @@ Deno.serve(async (req) => {
     // send-invoice-receipt, since this runs with the service-role key.
     const { data: appt, error: apptError } = await adminClient
       .from('appointments')
-      .select('id, company_id, jobs ( title, job_ref, alert_by_email, contact_name, contact_email, customers ( customer_name, email ) )')
+      .select('id, company_id, appointment_assignments ( profiles ( full_name ) ), jobs ( title, job_ref, job_type, site_address, site_city, site_postcode, alert_by_email, contact_name, contact_email, customers ( customer_name, email ) )')
       .eq('id', appointment_id)
       .eq('company_id', callerProfile.company_id)
       .maybeSingle()
@@ -114,14 +110,12 @@ Deno.serve(async (req) => {
     }
 
     const customerName = appt.jobs?.contact_name || appt.jobs?.customers?.customer_name || 'there'
-    const jobLabel = appt.jobs?.title || appt.jobs?.job_ref || 'your job'
+    // deno-lint-ignore no-explicit-any
+    const technicians = (appt.appointment_assignments ?? []).map((a: any) => a.profiles?.full_name).filter(Boolean)
+    const company = await loadCompanyBrand(adminClient, callerProfile.company_id)
+    const { subject, html } = messageFor({ job: appt.jobs, customerName, technicians, company })
 
-    const sent = await sendEmail({
-      fromName: 'Savvy Civils and Plumbing',
-      to: recipientEmail,
-      subject: 'Your technician is on the way',
-      html: `<p>Hi ${esc(customerName)},</p><p>${esc(messageFor(jobLabel))}</p>`,
-    })
+    const sent = await sendEmail({ fromName: company.name, to: recipientEmail, subject, html })
 
     if (!sent.ok) {
       return new Response(JSON.stringify({ error: sent.error }), {

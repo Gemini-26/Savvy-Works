@@ -1,5 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
+import { loadCompanyBrand } from '../_shared/emailLayout.ts'
+import { buildJobBookedEmail } from '../_shared/jobEmails.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,19 +22,13 @@ function json(body: unknown, status = 200) {
   })
 }
 
-// Job text is typed by staff and ends up in an email body, so it's escaped.
-function esc(value: unknown) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
 function formatWhen(iso: string | null) {
   if (!iso) return null
   return new Date(iso).toLocaleString('en-ZA', {
     timeZone: 'Africa/Johannesburg',
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
-  })
+  }).replace(/, (\d{2}:\d{2})$/, ' at $1')
 }
 
 function formatDay(date: string | null) {
@@ -100,39 +96,12 @@ Deno.serve(async (req) => {
       return json({ error: 'This job has no customer email address, so nobody could be alerted.' }, 400)
     }
 
-    const { data: company } = await adminClient
-      .from('companies')
-      .select('name')
-      .eq('id', callerProfile.company_id)
-      .maybeSingle()
-
-    const companyName  = company?.name || 'Savvy Civils and Plumbing'
+    const company      = await loadCompanyBrand(adminClient, callerProfile.company_id)
     const customerName = job.contact_name || job.customers?.customer_name || 'there'
-    const jobLabel     = job.title || job.job_ref || 'your job'
     const when         = formatWhen(job.scheduled_for) ?? formatDay(job.start_date)
-    const siteLine     = [job.site_address, job.site_city, job.site_postcode].filter(Boolean).join(', ')
+    const { subject, html } = buildJobBookedEmail({ job, customerName, when, company })
 
-    const rows = [
-      ['Job', job.job_ref ? `${jobLabel} (${job.job_ref})` : jobLabel],
-      job.job_type ? ['Type', job.job_type] : null,
-      when ? ['When', when] : null,
-      siteLine ? ['Site', siteLine] : null,
-    ].filter(Boolean) as string[][]
-
-    const table = rows
-      .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#666">${esc(k)}</td><td style="padding:4px 0"><strong>${esc(v)}</strong></td></tr>`)
-      .join('')
-
-    const sent = await sendEmail({
-      fromName: companyName,
-      to: recipientEmail,
-      subject: `Your job has been booked${job.job_ref ? ` — ${job.job_ref}` : ''}`,
-      html:
-        `<p>Hi ${esc(customerName)},</p>` +
-        `<p>We've booked your job with ${esc(companyName)}. Here are the details:</p>` +
-        `<table style="border-collapse:collapse">${table}</table>` +
-        `<p>We'll be in touch if anything changes. If you have any questions, just reply to this email.</p>`,
-    })
+    const sent = await sendEmail({ fromName: company.name, to: recipientEmail, subject, html })
 
     if (!sent.ok) return json({ error: sent.error }, sent.status)
 
