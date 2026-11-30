@@ -34,6 +34,7 @@ It only reads from Supabase. Each run saves to
 | `database-YYYY-MM-DD_HHMM\database\roles.sql` | database roles |
 | `database-YYYY-MM-DD_HHMM\database\schema.sql` | tables, functions, security rules, triggers |
 | `database-YYYY-MM-DD_HHMM\database\data.sql` | every row, including logins (`auth.users`) and file records |
+| `database-YYYY-MM-DD_HHMM\database\extras.sql` | storage security rules + scheduled jobs (Supabase's own dump leaves these out) |
 | `files\<bucket>\...` | every photo, signature, document and avatar (shared by all runs; only new or changed files are downloaded) |
 | `backup-log.txt` | one line per step of every run; look for `Backup finished OK.` |
 
@@ -68,27 +69,59 @@ to do it: "restore job JB-xxxx from the latest backup".
 
 ## Rebuilding everything (Supabase project lost or ruined)
 
-1. Create a **new** Supabase project. Never restore on top of a live one.
-2. Load the database (connection string from the new project's **Connect** button,
-   session pooler, with the database password):
+**Tested end to end on 2026-11-30** into a throwaway project (`savvy-works-restore-test`)
+without touching live. Result: all 95 tables identical row for row (19,562 rows);
+tables, security rules, functions, triggers, indexes, extensions and the scheduled
+job identical to live; files uploaded and downloaded back byte-identical; the
+9 edge functions deployed; the app signed in against the copy with the
+**original** passwords and showed the real jobs, customers and invoices; the
+storage security rules let a signed-in admin open a photo and blocked a request
+with no login. All 1,072 backed-up files were checked against Supabase's own
+checksums (0 bad). Only a sample of 10 files was uploaded (Free plan storage limit).
+
+Steps (database about 5 min, files about 15-30 min for 1 GB):
+
+1. Create a **new** Supabase project (same region, `eu-west-1`). Never restore on
+   top of a live one. Note its **ref** and **database password**.
+2. Get its connection string: **Connect** button → **Session pooler**. (The host
+   can differ from the old project, e.g. `aws-1-...` instead of `aws-0-...`.)
+3. Load the database, storage security rules and scheduled job (all-or-nothing;
+   the script refuses to touch the live project):
 
    ```powershell
-   cd "<backup folder>\database"
-   psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --command "SET session_replication_role = replica" --file data.sql --dbname "<connection string>"
+   $env:RESTORE_DB_URL = "postgresql://postgres.<new ref>:<password>@<pooler host>:5432/postgres?sslmode=require"
+   ```
+   ```powershell
+   node scripts/restore-backup.mjs "<backup root>\database-YYYY-MM-DD_HHMM"
    ```
 
-3. Put the files back, one bucket at a time (repeat for `job-documents`,
-   `profile-documents`, `face-checks`, `avatars`):
+4. Put the photos and documents back:
+
+   ```powershell
+   node scripts/restore-backup.mjs "<backup root>\database-YYYY-MM-DD_HHMM" --files --project-ref <new ref>
+   ```
+
+   (`supabase storage cp` does **not** work for this on Windows: it rejects `C:\` paths.)
+5. Link the repo to the new project and deploy the 9 functions **by name**
+   (`config.toml` also lists `invite-user`, which has no code and was never live;
+   a plain `supabase functions deploy` stops on it):
 
    ```powershell
    supabase link --project-ref <new ref>
-   supabase storage cp -r "<backup root>\files\job-photos" ss:///job-photos --experimental
+   ```
+   ```powershell
+   foreach ($f in "change-password","create-payfast-payment","create-user","credential-vault","notify-customer-job","notify-customer-status","payfast-itn","send-invoice-receipt","send-push") { supabase functions deploy $f --use-api }
    ```
 
-4. Redeploy the edge functions from this repo (`supabase functions deploy`) and
-   set the secrets listed above (`supabase secrets set ...`).
-5. Re-run `node scripts/setup-clock-out-push.mjs` (the cron job's vault secrets
-   are not in the backup).
-6. Point the app at the new project: update `VITE_SUPABASE_URL` /
-   `VITE_SUPABASE_ANON_KEY` in `.env` and on Vercel, and redeploy.
-   Update the PayFast notify URL if it changed.
+6. Set the secrets listed above (`supabase secrets set NAME=value`).
+7. Run `node scripts/setup-clock-out-push.mjs` (the 17:00 clock-out job is restored,
+   but its vault secrets are not in the backup) and `node scripts/payfast-apply.mjs`
+   (PayFast's notify URL contains the project ref, so it changes).
+8. Point the app at the new project: `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
+   in `.env` and on Vercel, then redeploy. Rebuild the Android app if it has
+   the address built in.
+9. People sign in with their **existing passwords** (tested). They are signed out
+   once, because the new project issues new sessions.
+
+Backup folders older than `database-2026-11-30_1330` (folder times are UTC) have no `extras.sql`: the restore then warns
+that the storage security rules and the clock-out job must be recreated by hand.

@@ -5,6 +5,7 @@
 //   database/schema.sql  tables, functions, security (RLS) rules, triggers
 //   database/data.sql    every row: jobs, invoices, payments, clock-ins, policies,
 //                        logins (auth.users), file records, ...
+//   database/extras.sql  Storage security rules + scheduled jobs (not in Supabase's dump)
 // and into one shared files/ folder (only new or changed files are downloaded):
 //   files/<bucket>/...   every photo, signature, document and avatar in Storage
 //
@@ -22,7 +23,7 @@
 //
 // How to restore: see BACKUPS.md.
 
-import { execSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync, appendFileSync, renameSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -71,7 +72,7 @@ function findPgBin() {
   for (const p of candidates) {
     if (existsSync(join(p, 'pg_dump.exe'))) return p
   }
-  const r = spawnSync('where', ['pg_dump'], { encoding: 'utf8', shell: true })
+  const r = spawnSync('where.exe', ['pg_dump'], { encoding: 'utf8' })
   if (r.status === 0) return dirname(r.stdout.split(/\r?\n/)[0].trim())
   throw new Error('pg_dump not found. Unzip PostgreSQL 17 binaries (get.enterprisedb.com, *-windows-x64-binaries.zip) into %USERPROFILE%\\Tools\\PostgreSQL17')
 }
@@ -83,8 +84,25 @@ function findBash() {
   throw new Error('Git Bash not found (needed to run the Supabase dump scripts).')
 }
 
+// Run the Supabase CLI without a shell, so SQL with quotes or % signs reaches it
+// untouched. The npm install is a Node script behind a .cmd wrapper.
+let cliJs
+function findCliJs() {
+  if (cliJs !== undefined) return cliJs
+  cliJs = null
+  const r = spawnSync('where.exe', ['supabase.cmd'], { encoding: 'utf8' })
+  for (const line of (r.stdout || '').split(/\r?\n/).filter(Boolean)) {
+    const js = join(dirname(line.trim()), 'node_modules', 'supabase', 'dist', 'supabase.js')
+    if (existsSync(js)) { cliJs = js; break }
+  }
+  return cliJs
+}
+
 function supabase(args, opts = {}) {
-  return execSync(['supabase', ...args].join(' '), { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 180000, ...opts })
+  const o = { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 180000, ...opts }
+  const js = findCliJs()
+  if (js) return execFileSync(process.execPath, [js, ...args], o)
+  return execFileSync('supabase', args, o) // a real supabase.exe on PATH
 }
 
 // The CLI can print notices (e.g. "A new version is available") before or after
@@ -106,7 +124,9 @@ function dumpDatabase(pgBin, bash) {
   const parts = [
     ['roles.sql', ['--role-only']],
     ['schema.sql', []],
-    ['data.sql', ['--data-only', '--use-copy']],
+    // The two excluded tables are Supabase internals that a new project will not let
+    // us write to (found in the 2026-11-30 restore test); they hold no app data.
+    ['data.sql', ['--data-only', '--use-copy', '-x', 'storage.buckets_vectors', '-x', 'storage.vector_indexes']],
   ]
   for (const [file, flags] of parts) {
     // One retry: the database connection through the pooler occasionally drops.
@@ -117,6 +137,37 @@ function dumpDatabase(pgBin, bash) {
       dumpPart(dbDir, file, flags, pgBin, bash)
     }
   }
+  dumpExtras(dbDir)
+}
+
+// Things Supabase's own dump leaves out (found in the 2026-11-30 restore test):
+//  - the security rules on Storage (who may see/upload photos and documents),
+//    because schema.sql skips the whole storage schema
+//  - the scheduled jobs (pg_cron), e.g. the 17:00 auto clock-out
+function dumpExtras(dbDir) {
+  const q = (sql) => {
+    const rows = jsonFrom(supabase(['db', 'query', '--linked', '-o', 'json', '--agent', 'no', sql]))
+    return (Array.isArray(rows) ? rows : rows.rows).map(r => r.s)
+  }
+  const policies = q(
+    "select format('create policy %I on %I.%I as %s for %s to %s%s%s;', policyname, schemaname, tablename, permissive, cmd, " +
+    "(select string_agg(quote_ident(r), ', ') from unnest(roles) r), " +
+    "case when qual is not null then ' using (' || qual || ')' else '' end, " +
+    "case when with_check is not null then ' with check (' || with_check || ')' else '' end) as s " +
+    "from pg_policies where schemaname = 'storage' order by tablename, policyname")
+  const jobs = q("select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command) as s from cron.job order by jobname")
+  const out = join(dbDir, 'extras.sql')
+  writeFileSync(out, [
+    '-- Restored after data.sql by scripts/restore-backup.mjs.',
+    `-- Storage security rules (${policies.length})`,
+    ...policies.map(p => `drop policy if exists ${p.match(/^create policy ("[^"]+"|\S+) on (\S+)/).slice(1).join(' on ')};\n${p}`),
+    '',
+    `-- Scheduled jobs (${jobs.length}). They need the vault secrets: run scripts/setup-clock-out-push.mjs after a restore.`,
+    ...jobs,
+    '',
+  ].join('\n'))
+  log(`  database/extras.sql  ${policies.length} storage rules, ${jobs.length} scheduled job(s)`)
+  if (policies.length === 0) throw new Error('No storage security rules found: refusing to save an incomplete backup')
 }
 
 function dumpPart(dbDir, file, flags, pgBin, bash) {
@@ -152,8 +203,8 @@ function dumpPart(dbDir, file, flags, pgBin, bash) {
 
 // ---------- 2. files in Storage ----------
 function listStorageObjects() {
-  const out = supabase(['db', 'query', '--linked', '-o', 'json',
-    `"select bucket_id, name, coalesce((metadata->>'size')::bigint, -1) as size, updated_at from storage.objects where name not like '%.emptyFolderPlaceholder' order by bucket_id, name"`])
+  const out = supabase(['db', 'query', '--linked', '-o', 'json', '--agent', 'no',
+    "select bucket_id, name, coalesce((metadata->>'size')::bigint, -1) as size, updated_at from storage.objects where name not like '%.emptyFolderPlaceholder' order by bucket_id, name"])
   // Outside an AI agent the CLI prints a plain array; inside one it wraps it as { rows }.
   const parsed = jsonFrom(out)
   const rows = Array.isArray(parsed) ? parsed : parsed.rows
