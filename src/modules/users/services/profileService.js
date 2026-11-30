@@ -1,8 +1,10 @@
 import { supabase } from '../../../lib/supabase'
 import { getCurrentProfile } from '../../../services/authService'
 import { notifyAdmins, notifyUser } from '../../../shared/services/notificationService'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 
 export async function callCreateUser({ email, password, full_name, role, phone, color }) {
   const { data: { session } } = await supabase.auth.getSession()
@@ -107,7 +109,7 @@ export async function fetchProfiles(activeOnly = true, page = 0, search = '') {
     .from('profiles')
     .select('*', { count: 'exact' })
     .order('full_name')
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   if (search) {
     q = q.or(`full_name.ilike.%${search}%,email.ilike.%${search}%`)
@@ -117,7 +119,7 @@ export async function fetchProfiles(activeOnly = true, page = 0, search = '') {
 
   const { data, error, count } = await q
   if (error) throw error
-  return { data, count, page, pageSize: PAGE_SIZE }
+  return { data, count, page, pageSize: pageSize() }
 }
 
 export async function fetchProfile(id) {

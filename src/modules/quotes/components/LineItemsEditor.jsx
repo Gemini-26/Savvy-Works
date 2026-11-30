@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import NewCatalogueItemModal from '../../items/components/NewCatalogueItemModal'
+import { defaultVatRate } from '../../../shared/constants/settingsLists'
 
 const inputCls = 'w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
 
@@ -32,7 +33,7 @@ export default function LineItemsEditor({ items, catalogue, onChange, onCatalogu
   }
 
   function addRow() {
-    onChange([...items, { item_id: '', description: '', quantity: 1, unit: 'each', unit_price: 0, tax_rate: 15 }])
+    onChange([...items, { item_id: '', description: '', quantity: 1, unit: 'each', unit_price: 0, tax_rate: defaultVatRate() }])
   }
 
   function removeRow(i) {

@@ -5,6 +5,7 @@ import { createInvoice } from '../services/invoiceService'
 import { useCustomers } from '../../../shared/hooks/useCustomers'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
+import { getSettings } from '../../settings/settingsStore'
 
 function today() {
   return new Date().toISOString().split('T')[0]
@@ -31,13 +32,13 @@ export default function NewInvoicePage() {
     customer_id: '',
     title: '',
     issue_date: issueDate,
-    due_date: addDays(issueDate, 30),
+    due_date: addDays(issueDate, getSettings().invoices.dueDays),
     site_address: '',
     site_city: '',
     site_county: '',
     site_postcode: '',
-    notes: '',
-    terms: '',
+    notes: getSettings().documents.invoice.defaultNotes,
+    terms: getSettings().documents.invoice.defaultTerms,
     status: 'draft',
   })
 

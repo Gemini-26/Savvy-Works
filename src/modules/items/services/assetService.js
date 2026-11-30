@@ -1,11 +1,13 @@
 import { supabase } from '../../../lib/supabase'
 import { getCurrentProfile } from '../../../services/authService'
 import { notifyUser, notifyAdmins } from '../../../shared/services/notificationService'
+import { getSettings } from '../../settings/settingsStore'
 
 const ASSET_SELECT = '*, asset_categories(name), owner:owner_id(id, full_name), holder:holder_id(id, full_name)'
 const genPin = () => String(Math.floor(1000 + Math.random() * 9000))
-const DUE_BACK_DAYS = 7
-const RECALL_NOTICE_DAYS = 2
+// Loan periods — General Settings › Items & Assets.
+const dueBackDays = () => getSettings().assets.loanDays
+const recallNoticeDays = () => getSettings().assets.recallNoticeDays
 
 // ── Assets ──────────────────────────────────────────────────────
 
@@ -313,7 +315,7 @@ export async function confirmHandoverPin(requestId, enteredPin) {
 
   const nowIso = new Date().toISOString()
   const dueBack = new Date()
-  dueBack.setDate(dueBack.getDate() + DUE_BACK_DAYS)
+  dueBack.setDate(dueBack.getDate() + dueBackDays())
 
   const { error: assetErr } = await supabase
     .from('assets')
@@ -358,13 +360,13 @@ export async function requestRecall(assetId, recallerId, { toStoreroom = false }
 
   if (!asset.due_back) {
     const dueBack = new Date()
-    dueBack.setDate(dueBack.getDate() + RECALL_NOTICE_DAYS)
+    dueBack.setDate(dueBack.getDate() + recallNoticeDays())
     await supabase.from('assets').update({ due_back: dueBack.toISOString().slice(0, 10) }).eq('id', assetId)
   }
 
   await notifyUser(asset.holder_id, {
     title: 'Tool recalled',
-    body: `Please return "${asset.name}" within ${RECALL_NOTICE_DAYS} days. Generate a handover PIN when you're ready.`,
+    body: `Please return "${asset.name}" within ${recallNoticeDays()} days. Generate a handover PIN when you're ready.`,
     link: '/tools',
   }).catch(() => {})
 }

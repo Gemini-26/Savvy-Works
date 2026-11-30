@@ -5,8 +5,10 @@ import { nextInvoiceNumber } from '../../../shared/utils/generateDocumentNumber'
 import { getCurrentProfile } from '../../../services/authService'
 import { JOB_ASSIGNEES_SELECT, jobAssignees, jobIdsForStaffNamed } from '../../../shared/utils/assignees'
 import { customerIdsMatching, buildFilters, keywordGroups } from '../../../shared/utils/listFilters'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 
 // Everything the Keywords box and the search bar look through: every text
 // field on the invoice, plus its customer, linked job and that job's staff,
@@ -47,7 +49,7 @@ export async function fetchInvoices(statusFilter, page = 0, search = '', filters
     .from('invoices')
     .select(`*, customers(customer_name), jobs(job_ref, archived_at, ${JOB_ASSIGNEES_SELECT})`, { count: 'exact' })
     .order('created_at', { ascending: false })
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   const orGroups = []
   orGroups.push(...await keywordGroups(search, INVOICE_KEYWORDS))
@@ -63,7 +65,7 @@ export async function fetchInvoices(statusFilter, page = 0, search = '', filters
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data: (data ?? []).map(inv => ({ ...inv, assignees: jobAssignees(inv.jobs) })), count, page, pageSize: PAGE_SIZE }
+  return { data: (data ?? []).map(inv => ({ ...inv, assignees: jobAssignees(inv.jobs) })), count, page, pageSize: pageSize() }
 }
 
 export async function createPayfastPayment(invoiceId) {
@@ -351,7 +353,7 @@ export async function fetchPaymentTransactions(statusFilter, page = 0, search = 
     .from('invoice_payment_attempts')
     .select('*, invoices(invoice_ref, title, customers(customer_name))', { count: 'exact' })
     .order('created_at', { ascending: false })
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   if (statusFilter) {
     query = query.eq('status', statusFilter)
@@ -365,7 +367,7 @@ export async function fetchPaymentTransactions(statusFilter, page = 0, search = 
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data, count, page, pageSize: PAGE_SIZE }
+  return { data, count, page, pageSize: pageSize() }
 }
 
 // Audit trail for a single invoice — who generated/sent payment links, and

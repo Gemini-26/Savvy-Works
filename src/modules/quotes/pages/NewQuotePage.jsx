@@ -6,6 +6,7 @@ import { useCustomers } from '../../../shared/hooks/useCustomers'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
 import { useItems } from '../hooks/useItems'
 import LineItemsEditor from '../components/LineItemsEditor'
+import { getSettings } from '../../settings/settingsStore'
 
 function today() {
   return new Date().toISOString().split('T')[0]
@@ -34,13 +35,13 @@ export default function NewQuotePage() {
     assigned_to: '',
     title: '',
     issue_date: issueDate,
-    valid_until: addDays(issueDate, 30),
+    valid_until: addDays(issueDate, getSettings().quotes.validDays),
     site_address: '',
     site_city: '',
     site_county: '',
     site_postcode: '',
-    notes: '',
-    terms: '',
+    notes: getSettings().documents.quote.defaultNotes,
+    terms: getSettings().documents.quote.defaultTerms,
     status: 'draft',
   })
 

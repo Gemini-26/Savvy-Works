@@ -1,6 +1,8 @@
 import { useState, useEffect, Fragment } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Eye } from 'lucide-react'
+import { useEditRule } from '../../settings/editRules'
+import EditLockedNote from '../../settings/components/EditLockedNote'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { fetchQuote, updateQuote, deleteQuote, convertQuoteToJob, canConvertQuote, confirmConvertQuote } from '../services/quoteService'
 import { useCustomers } from '../../../shared/hooks/useCustomers'
@@ -11,6 +13,8 @@ import { downloadQuotePdf, previewQuotePdf } from '../utils/quotePdf'
 import { buildWhatsappLink } from '../../../shared/utils/whatsapp'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { formatDate } from '../../../shared/utils/formatDate'
+import { fillTemplate } from '../../settings/fillTemplate'
+import { getSettings } from '../../settings/settingsStore'
 
 const STATUSES = ['draft', 'sent', 'actioned', 'accepted', 'rejected', 'converted']
 
@@ -56,6 +60,7 @@ export default function QuoteDetailPage() {
   const [error,         setError]         = useState(null)
   const [form,          setForm]          = useState(null)
   const [lineItems,     setLineItems]     = useState([])
+  const editRule = useEditRule('quotes', form?.status)
 
   useEffect(() => {
     load()
@@ -137,7 +142,11 @@ export default function QuoteDetailPage() {
   // window.open runs before any await so the browser doesn't block it as a popup.
   async function handleSendWhatsapp() {
     const phone = form.customers?.mobile || form.customers?.telephone || ''
-    const message = `Hi ${form.customers?.customer_name || ''}, here is your quote ${form.quote_ref || ''}${form.title ? ` for ${form.title}` : ''} — total ${formatCurrency(form.total)}${form.valid_until ? `, valid until ${formatDate(form.valid_until)}` : ''}. Reply here to accept it and we’ll book the work in.`
+    // Wording from General Settings › Messages.
+    const message = fillTemplate(getSettings().messages.quoteWhatsapp, {
+      customer: form.customers?.customer_name, ref: form.quote_ref, title: form.title,
+      total: formatCurrency(form.total), valid_until: form.valid_until ? formatDate(form.valid_until) : '',
+    })
     window.open(buildWhatsappLink(phone, message), '_blank', 'noopener')
 
     if (form.status !== 'draft') return
@@ -195,10 +204,12 @@ export default function QuoteDetailPage() {
             </Fragment>
           ) : (
             <Fragment key="view-actions">
-              <button type="button" onClick={() => setEditing(true)}
-                className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-blue-700 transition-colors">
-                ✏️ Edit
-              </button>
+              {editRule.canEdit ? (
+                <button type="button" onClick={() => setEditing(true)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-blue-700 transition-colors">
+                  ✏️ Edit
+                </button>
+              ) : <EditLockedNote reason={editRule.reason} />}
               <button type="button" onClick={handlePreviewPdf} disabled={previewingPdf}
                 title="View Quote"
                 className="flex items-center justify-center bg-gray-100 text-gray-700 px-3 py-2 rounded text-sm font-semibold hover:bg-gray-200 disabled:opacity-50 transition-colors">

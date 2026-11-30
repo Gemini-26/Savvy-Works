@@ -7,8 +7,10 @@ import { replaceLineItems } from '../../../shared/services/lineItemsService'
 import { compressImage } from '../../../shared/utils/compressImage'
 import { JOB_ASSIGNEES_SELECT, jobAssignees, jobIdsForStaff, jobIdsForStaffNamed } from '../../../shared/utils/assignees'
 import { buildFilters, keywordGroups } from '../../../shared/utils/listFilters'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 const PHOTO_BUCKET = 'job-photos'
 const DOCUMENT_BUCKET = 'job-documents'
 
@@ -88,7 +90,7 @@ export async function fetchJobs(statusFilter, page = 0, search = '', filters = {
     .select(`*, customers(customer_name), ${JOB_ASSIGNEES_SELECT}`, { count: 'exact' })
     .is('archived_at', null)
     .order('created_at', { ascending: false })
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   const orGroups = []
   orGroups.push(...await keywordGroups(search, JOB_KEYWORDS))
@@ -111,7 +113,7 @@ export async function fetchJobs(statusFilter, page = 0, search = '', filters = {
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data: (data ?? []).map(job => ({ ...job, assignees: jobAssignees(job) })), count, page, pageSize: PAGE_SIZE }
+  return { data: (data ?? []).map(job => ({ ...job, assignees: jobAssignees(job) })), count, page, pageSize: pageSize() }
 }
 
 // Lightweight job lookup carrying the fields needed to raise + share an

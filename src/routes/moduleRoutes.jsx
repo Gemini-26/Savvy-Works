@@ -1,4 +1,5 @@
 import Soon from '../shared/components/Soon'
+import GeneralSettingsPage from '../modules/settings/pages/GeneralSettingsPage'
 import CustomersPage from '../modules/customers/pages/CustomersPage'
 import NewCustomerPage from '../modules/customers/pages/NewCustomerPage'
 import CustomerDetailPage from '../modules/customers/pages/CustomerDetailPage'
@@ -245,7 +246,7 @@ export const moduleRoutes = [
   { path: 'files/questionnaires', title: 'Completed Questionnaires' },
 
   // ── Settings ──────────────────────────────────────────────────────────────
-  { path: 'settings/general',   title: 'General Settings' },
+  { path: 'settings/general',   element: <GeneralSettingsPage />, title: 'General Settings' },
   { path: 'settings/jobs',      title: 'Job Settings' },
   { path: 'settings/quotes',    title: 'Quote Settings' },
   { path: 'settings/invoices',  title: 'Invoice Settings' },
@@ -260,6 +261,10 @@ export const moduleRoutes = [
   { path: 'settings/change-requests', element: <ChangeRequestsPage />,  title: 'Change Requests' },
   { path: 'settings/crm',           title: 'CRM Settings' },
 ]
+
+// Menu paths whose page is still a "Coming soon" placeholder — General
+// Settings can hide them from the menu.
+export const UNFINISHED_PATHS = moduleRoutes.filter(r => !r.element).map(r => r.path)
 
 export const generateModuleRoutes = () => {
   return moduleRoutes.map((route) => ({

@@ -1,20 +1,22 @@
 import { supabase } from '../../../lib/supabase'
 import { nextQuoteNumber } from '../../../shared/utils/generateDocumentNumber'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 
 export async function fetchLeads(statusFilter, page = 0) {
   let query = supabase
     .from('leads')
     .select('*, customers(customer_name), assignee:profiles!assigned_to(full_name)', { count: 'exact' })
     .order('created_at', { ascending: false })
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   if (statusFilter) query = query.eq('status', statusFilter)
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data, count, page, pageSize: PAGE_SIZE }
+  return { data, count, page, pageSize: pageSize() }
 }
 
 export async function fetchLead(id) {

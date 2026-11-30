@@ -4,7 +4,6 @@ import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { createJob, emailCustomerJobBooked } from '../services/jobService'
 import { supabase } from '../../../lib/supabase'
 import { CUSTOMER_TYPE_LABELS as BASE_CUSTOMER_TYPES } from '../../../shared/constants/customerTypes'
-import { JOB_TYPES } from '../../../shared/constants/jobTypes'
 import { normalizePhone } from '../../../shared/utils/phone'
 import { useCustomers } from '../../../shared/hooks/useCustomers'
 import { CURRENCIES, DEFAULT_CURRENCY } from '../../../shared/constants/currencies'
@@ -13,6 +12,8 @@ import { GAUTENG_REGIONS, SA_PROVINCES } from '../../../shared/constants/regions
 import { BLANK_SITE_LOCATION } from '../../../shared/utils/siteLocation'
 import SiteLocationPicker from '../components/SiteLocationPicker'
 import SiteAddressInput from '../components/SiteAddressInput'
+import { getSettings } from '../../settings/settingsStore'
+import { jobTypes } from '../../../shared/constants/settingsLists'
 
 const PRIORITIES = ['Low', 'Medium', 'High', 'Urgent']
 const STATUSES    = ['Active', 'Inactive']
@@ -152,7 +153,7 @@ export default function NewJobPage() {
     alert_by_email:   false,
     sms_alert:        false,
     start_date:       startDate,
-    complete_by:      addDays(startDate, 14),
+    complete_by:      addDays(startDate, getSettings().jobs.completeByDays),
     scheduled_for:    '',
     title:            '',
     description:      '',
@@ -170,6 +171,7 @@ export default function NewJobPage() {
     customer_postcode: '',
     customer_country:  DEFAULT_COUNTRY,
     ...BLANK_SITE,
+    ...BLANK_SITE_LOCATION,
   })
 
   function set(field, value) {
@@ -200,7 +202,7 @@ export default function NewJobPage() {
 
   function handleClearSite() {
     setSyncSite(false)
-    setForm(prev => ({ ...prev, ...BLANK_SITE }))
+    setForm(prev => ({ ...prev, ...BLANK_SITE, ...BLANK_SITE_LOCATION }))
   }
 
   function handleEditSite() {
@@ -588,7 +590,7 @@ export default function NewJobPage() {
               <Field label="Mobile" span>
                 <PhoneInput value={form.site_mobile}
                   onChange={v => set('site_mobile', v)}
-                  placeholder="Site Mobile for SMS alert" readOnly={syncSite} />
+                  placeholder="Site Mobile for WhatsApp alert" readOnly={syncSite} />
               </Field>
 
               <Field label="Address" span>
@@ -680,7 +682,7 @@ export default function NewJobPage() {
 
               <Field label="Job Type" required span>
                 <select required value={form.job_type} onChange={e => set('job_type', e.target.value)} className={inputCls}>
-                  {JOB_TYPES.map(t => <option key={t}>{t}</option>)}
+                  {jobTypes().map(t => <option key={t}>{t}</option>)}
                 </select>
               </Field>
 
@@ -699,7 +701,7 @@ export default function NewJobPage() {
                 </label>
               </Field>
 
-              <Field label="On Route SMS Alert" span>
+              <Field label="On Route WhatsApp Alert" span>
                 <div className="flex items-center gap-4 mt-1 text-sm text-gray-700">
                   <label className="flex items-center gap-1.5">
                     <input type="radio" name="sms_alert" checked={form.sms_alert}

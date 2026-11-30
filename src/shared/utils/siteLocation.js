@@ -1,7 +1,11 @@
+import { getSettings } from '../../modules/settings/settingsStore'
+
 // Defaults and limits for a job's site location (its saved position and the
 // fence radius used by the clock-in location check). Kept apart from the
 // picker component so forms can import them without pulling in the map.
 export const DEFAULT_RADIUS_M = 150
+// The radius a job gets unless it sets its own — General Settings › Jobs.
+export const defaultRadiusM = () => getSettings().jobs.siteRadiusM ?? DEFAULT_RADIUS_M
 export const MIN_RADIUS_M = 25
 export const MAX_RADIUS_M = 5000
 
@@ -23,6 +27,7 @@ export const isSitePinConfirmed = job =>
 export const BLANK_SITE_LOCATION = {
   site_lat: null,
   site_lng: null,
-  site_radius_m: DEFAULT_RADIUS_M,
+  // A getter, so spreading this picks up the current setting.
+  get site_radius_m() { return defaultRadiusM() },
   site_geo_source: null,
 }

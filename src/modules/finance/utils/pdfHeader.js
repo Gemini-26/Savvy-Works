@@ -1,3 +1,5 @@
+import { pdfSettings, hexToRgb } from './pdfTemplate'
+
 const BRANDING = {
   logo:  { url: '/branding/logo.png',  format: 'PNG' },
   iopsa: { url: '/branding/iopsa.jpg', format: 'JPEG' },
@@ -29,31 +31,34 @@ export async function loadBrandingImages() {
   return Object.fromEntries(entries)
 }
 
-export const COMPANY_NAME = 'Savvy Civils & Plumbing'
+// Letterhead details come from Settings › General Settings › Company &
+// Letterhead (defaults in settingsDefaults.js are the details that used to be
+// hard-coded here).
+export function companyName() {
+  return pdfSettings().company.name || 'Savvy Civils & Plumbing'
+}
 
 // Registered address — also used as the default "deliver to" block on a
 // Purchase Order when no customer/site is picked (i.e. stock delivered to
 // our own premises rather than drop-shipped to a customer).
-export const COMPANY_ADDRESS_LINES = [
-  '13 Bartlett Road,',
-  'Beyers Park,',
-  'Boksburg',
-  'Johannesburg',
-  'South Africa',
-  '1459',
-]
+export function companyAddressLines() {
+  return pdfSettings().company.address.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+}
 
-const COMPANY_CONTACT_LINES = [
-  'Tel: +27-11 894 3942/087 806 6262',
-  'Fax:',
-]
+function companyContactLines() {
+  const c = pdfSettings().company
+  return [c.tel && `Tel: ${c.tel}`, c.fax && `Fax: ${c.fax}`].filter(Boolean)
+}
 
-const COMPANY_META_LINES = [
-  'Email: sales@savvyplumbing.co.za',
-  'Web: sales@savvyplumbing.co.za',
-  'Company Reg: 2018/397154/07',
-  'VAT No: 4050292590',
-]
+function companyMetaLines() {
+  const c = pdfSettings().company
+  return [
+    c.email && `Email: ${c.email}`,
+    c.web && `Web: ${c.web}`,
+    c.regNo && `Company Reg: ${c.regNo}`,
+    c.vatNo && `VAT No: ${c.vatNo}`,
+  ].filter(Boolean)
+}
 
 // Right-aligned company details block — the "who this document is from" side
 // of the letterhead. Shared by every document's header so the overhead stays
@@ -63,17 +68,17 @@ export function drawCompanyBlock(doc, { pageW, marginX, marginTop }) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
   doc.setTextColor(20, 20, 20)
-  doc.text(COMPANY_NAME.toUpperCase(), pageW - marginX, ry, { align: 'right' })
+  doc.text(companyName().toUpperCase(), pageW - marginX, ry, { align: 'right' })
   ry += 12
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   doc.setTextColor(100, 100, 100)
-  const lines = [...COMPANY_ADDRESS_LINES, ...COMPANY_CONTACT_LINES]
+  const lines = [...companyAddressLines(), ...companyContactLines()]
   lines.forEach(line => { doc.text(line, pageW - marginX, ry, { align: 'right' }); ry += 10 })
   ry += 4
 
-  COMPANY_META_LINES.forEach(line => { doc.text(line, pageW - marginX, ry, { align: 'right' }); ry += 10 })
+  companyMetaLines().forEach(line => { doc.text(line, pageW - marginX, ry, { align: 'right' }); ry += 10 })
 
   return ry
 }
@@ -81,16 +86,22 @@ export function drawCompanyBlock(doc, { pageW, marginX, marginTop }) {
 // Shared letterhead: logo + accreditation marks + document title/ref on the
 // left, company details on the right. Used by the invoice PDF (the purchase
 // order PDF has its own header layout — see purchaseOrderPdf.js).
-export function drawPdfHeader(doc, branding, { title, ref, marginX, pageW, marginTop }) {
+export function drawPdfHeader(doc, branding, { title, ref, marginX, pageW, marginTop, tpl = {} }) {
   let y = marginTop
+  let ly = y
 
-  doc.addImage(branding.logo.dataUrl, branding.logo.format, marginX, y, 120, 40)
+  if (tpl.showLogo !== false) {
+    doc.addImage(branding.logo.dataUrl, branding.logo.format, marginX, y, 120, 40)
+    ly = y + 44
+  }
 
   // Accreditation marks, side by side, under the logo.
-  let ly = y + 44
-  doc.addImage(branding.bbbee.dataUrl, branding.bbbee.format, marginX, ly, 50, 20)
-  doc.addImage(branding.iopsa.dataUrl, branding.iopsa.format, marginX + 56, ly, 60, 20)
-  ly += 20 + 15
+  if (tpl.showBadges !== false) {
+    doc.addImage(branding.bbbee.dataUrl, branding.bbbee.format, marginX, ly, 50, 20)
+    doc.addImage(branding.iopsa.dataUrl, branding.iopsa.format, marginX + 56, ly, 60, 20)
+    ly += 20
+  }
+  ly += 15
 
   // Document title + ref, left-aligned, under the accreditation marks.
   doc.setFont('helvetica', 'bold')
@@ -136,6 +147,15 @@ export function drawTextLines(doc, entries, { x, y, width, lineHeight = 14 }) {
     })
   })
   return cursorY
+}
+
+// Grey section label ("BILL TO", "NOTES" …) in the template's heading colour.
+export function sectionHeading(doc, tpl, text, x, y) {
+  if (!text) return
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9)
+  doc.setTextColor(...hexToRgb(tpl.headingColor))
+  doc.text(text, x, y)
 }
 
 // Prints a free-text block (terms & conditions, long notes, etc.) starting

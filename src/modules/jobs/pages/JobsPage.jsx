@@ -8,12 +8,11 @@ import FilterBar from '../../../shared/components/FilterBar'
 import AssigneesCell from '../../../shared/components/AssigneesCell'
 import useListFilters from '../../../shared/hooks/useListFilters'
 import { fetchStaffOptions, toOptions } from '../../../shared/utils/listFilters'
-import { JOB_TYPES } from '../../../shared/constants/jobTypes'
 import { SA_PROVINCES } from '../../../shared/constants/regions'
-import { PAYMENT_TYPES } from '../../../shared/constants/paymentTypes'
 import { APPOINTMENT_STATUS_META } from '../../../shared/constants/appointmentStatuses'
 import { fetchJobs } from '../services/jobService'
 import { formatSiteAddress } from '../../../shared/utils/siteAddress'
+import { jobTypes, paymentTypes } from '../../../shared/constants/settingsLists'
 
 const STATUS_COLORS = {
   new:         'bg-blue-100 text-blue-700',
@@ -73,7 +72,7 @@ export default function JobsPage({ statusFilter }) {
     { key: 'customer',    label: 'Customer',     type: 'text', placeholder: 'Customer name, email or phone' },
     { key: 'title',       label: 'Job Title',    type: 'text', placeholder: 'Job title' },
     { key: 'siteAddress', label: 'Site Address', type: 'text', placeholder: 'Site address, city, postcode' },
-    { key: 'jobType',     label: 'Job Type',     type: 'multi', options: toOptions(JOB_TYPES) },
+    { key: 'jobType',     label: 'Job Type',     type: 'multi', options: toOptions(jobTypes()) },
     { key: 'quoteRef',    label: 'Quote Ref',    type: 'text', placeholder: 'Quote ref' },
     { key: 'keywords',    label: 'Keywords',     type: 'text', placeholder: 'Any words', hint: 'Searches the title, description, notes, site notes, completion notes and materials used' },
     { key: 'completeBy',  label: 'Complete By',  type: 'dateRange' },
@@ -94,7 +93,7 @@ export default function JobsPage({ statusFilter }) {
     { key: 'description', label: 'Description',  type: 'text', placeholder: 'Words in the description', hint: 'Searches the job description only' },
     { key: 'contact',     label: 'Contact',      type: 'text', placeholder: 'Contact name, email or phone' },
     { key: 'signOff',     label: 'Signed Off By', type: 'text', placeholder: 'Sign-off name' },
-    { key: 'paymentType', label: 'Payment Type', type: 'multi', options: toOptions(PAYMENT_TYPES) },
+    { key: 'paymentType', label: 'Payment Type', type: 'multi', options: toOptions(paymentTypes()) },
   ], [statusFilter, staff])
 
   const filtering = !!debouncedSearch || filterKey !== '{}'

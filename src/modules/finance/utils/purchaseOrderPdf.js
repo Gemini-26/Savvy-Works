@@ -1,7 +1,9 @@
 import { jsPDF } from 'jspdf'
 import { format } from 'date-fns'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
-import { loadBrandingImages, drawCompanyBlock, drawTermsPage, drawTextLines, COMPANY_NAME, COMPANY_ADDRESS_LINES } from './pdfHeader'
+import { loadBrandingImages, drawCompanyBlock, drawTermsPage, drawTextLines, companyName, companyAddressLines, sectionHeading } from './pdfHeader'
+import { docTemplate, drawFooters, hexToRgb } from './pdfTemplate'
+import { drawStandardTermsPage } from './standardTermsPage'
 
 const MARGIN = 40
 const PAGE_W = 595.28 // A4 pt
@@ -24,20 +26,31 @@ function resolveLineInfo(item, catalogue) {
   return { product: item.description || '—', code: '', description: '' }
 }
 
+// Layout, wording and T&Cs come from General Settings › Document Templates ›
+// Purchase Order.
 export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
+  const tpl = docTemplate('purchaseOrder')
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const branding = await loadBrandingImages()
 
   // ── Header: logo + "Purchase Order - REF" / Date / Supplier Ref on the
   // left, our company details on the right (shared with the invoice PDF).
   let y = MARGIN
-  doc.addImage(branding.logo.dataUrl, branding.logo.format, MARGIN, y, 120, 40)
+  let ly = y + 20
+  if (tpl.showLogo) {
+    doc.addImage(branding.logo.dataUrl, branding.logo.format, MARGIN, y, 120, 40)
+    ly = y + 60
+  }
+  if (tpl.showBadges) {
+    doc.addImage(branding.bbbee.dataUrl, branding.bbbee.format, MARGIN, ly - 14, 50, 20)
+    doc.addImage(branding.iopsa.dataUrl, branding.iopsa.format, MARGIN + 56, ly - 14, 60, 20)
+    ly += 24
+  }
 
-  let ly = y + 60
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)
   doc.setTextColor(20, 20, 20)
-  doc.text(`Purchase Order - ${po.po_ref || ''}`, MARGIN, ly)
+  doc.text(`${tpl.title} - ${po.po_ref || ''}`, MARGIN, ly)
   ly += 20
 
   doc.setFontSize(9)
@@ -45,6 +58,10 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
   ly += 14
   if (po.reference) {
     doc.text(`Supplier Ref: ${po.reference}`, MARGIN, ly)
+    ly += 14
+  }
+  if (tpl.showStatus && po.status) {
+    doc.text(`Status: ${String(po.status).replace(/_/g, ' ').toUpperCase()}`, MARGIN, ly)
     ly += 14
   }
 
@@ -86,7 +103,7 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
         [po.customer_sites?.city, po.customer_sites?.province].filter(Boolean).join(', '),
         po.customer_sites?.postal_code,
       ].filter(Boolean)
-    : [COMPANY_NAME, ...COMPANY_ADDRESS_LINES]
+    : [companyName(), ...companyAddressLines()]
   rightY = drawTextLines(doc, deliveryLines, { x: rightX, y: rightY, width: halfW - 20, lineHeight: 13 })
 
   y = Math.max(leftY, rightY) + 20
@@ -104,18 +121,18 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
   }
 
   function tableHeader() {
-    doc.setFillColor(245, 245, 245)
+    doc.setFillColor(...hexToRgb(tpl.tableFill, [245, 245, 245]))
     doc.rect(MARGIN, y, CONTENT_W, 20, 'F')
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(8)
-    doc.setTextColor(100, 100, 100)
-    doc.text('#',           colX.num + 4, y + 13)
+    doc.setTextColor(...hexToRgb(tpl.headingColor))
+    doc.text('#',         colX.num + 4, y + 13)
     doc.text('PRODUCT',     colX.product, y + 13)
     doc.text('CODE',        colX.code, y + 13)
     doc.text('DESCRIPTION', colX.desc, y + 13)
     doc.text('QTY',         colX.qty, y + 13, { align: 'right' })
     doc.text('UNIT PRICE',  colX.price, y + 13, { align: 'right' })
-    doc.text('VAT(%)',      colX.vat, y + 13, { align: 'right' })
+    if (tpl.showTaxColumn) doc.text('VAT(%)', colX.vat, y + 13, { align: 'right' })
     doc.text('NET AMOUNT',  colX.amount - 4, y + 13, { align: 'right' })
     y += 20
   }
@@ -132,7 +149,7 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
     y += 24
   } else {
     items.forEach((it, i) => {
-      if (y > PAGE_H - 100) { doc.addPage(); y = MARGIN; tableHeader() }
+      if (y > PAGE_H - 100) { doc.addPage(); y = MARGIN; tableHeader(); doc.setFont('helvetica', 'normal'); doc.setFontSize(9) }
       const { product, code, description } = resolveLineInfo(it, catalogue)
       const lineTotal = (Number(it.quantity) || 0) * (Number(it.unit_price) || 0)
       if (i % 2 === 1) {
@@ -146,7 +163,7 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
       doc.text(description, colX.desc, y + 13, { maxWidth: 115 })
       doc.text(String(it.quantity), colX.qty, y + 13, { align: 'right' })
       doc.text(formatCurrency(it.unit_price), colX.price, y + 13, { align: 'right' })
-      doc.text(String(it.tax_rate), colX.vat, y + 13, { align: 'right' })
+      if (tpl.showTaxColumn) doc.text(String(it.tax_rate), colX.vat, y + 13, { align: 'right' })
       doc.text(formatCurrency(lineTotal), colX.amount - 4, y + 13, { align: 'right' })
       y += 18
     })
@@ -178,11 +195,9 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
   y += 30
 
   // ── Notes ─────────────────────────────────────────────────────────────────
-  if (po.notes) {
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(9)
-    doc.setTextColor(100, 100, 100)
-    doc.text('NOTES', MARGIN, y)
+  if (tpl.showNotes && po.notes) {
+    if (y > PAGE_H - 80) { doc.addPage(); y = MARGIN }
+    sectionHeading(doc, tpl, 'NOTES', MARGIN, y)
     y += 14
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(20, 20, 20)
@@ -196,15 +211,13 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
     drawTermsPage(doc, po.terms, { marginX: MARGIN, pageW: PAGE_W, pageH: PAGE_H })
   }
 
-  // ── Page numbers ─────────────────────────────────────────────────────────
-  const pageCount = doc.internal.getNumberOfPages()
-  for (let p = 1; p <= pageCount; p++) {
-    doc.setPage(p)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8)
-    doc.setTextColor(120, 120, 120)
-    doc.text(`Page ${p} of ${pageCount}`, PAGE_W - MARGIN, PAGE_H - 25, { align: 'right' })
+  // ── The company's standard T&Cs (+ banking details) ─────────────────────
+  if (tpl.termsEnabled || tpl.showBanking) {
+    drawStandardTermsPage(doc, tpl.termsEnabled ? tpl.termsText : '', { banking: tpl.showBanking })
   }
+
+  // ── Footer + page numbers ────────────────────────────────────────────────
+  drawFooters(doc, tpl, { marginX: MARGIN, pageW: PAGE_W, pageH: PAGE_H })
 
   return doc
 }

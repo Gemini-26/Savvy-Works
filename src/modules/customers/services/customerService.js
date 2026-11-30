@@ -1,14 +1,16 @@
 import { supabase } from '../../../lib/supabase'
 import { normalizePhone } from '../../../shared/utils/phone'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 
 export async function fetchCustomers(status, page = 0, search = '') {
   let query = supabase
     .from('customers')
     .select('*', { count: 'exact' })
     .order('customer_name')
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   if (search) {
     const terms = [`customer_name.ilike.%${search}%`, `email.ilike.%${search}%`, `telephone.ilike.%${search}%`, `mobile.ilike.%${search}%`]
@@ -24,7 +26,7 @@ export async function fetchCustomers(status, page = 0, search = '') {
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data, count, page, pageSize: PAGE_SIZE }
+  return { data, count, page, pageSize: pageSize() }
 }
 
 export async function fetchCustomer(id) {

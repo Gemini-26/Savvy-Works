@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf'
 import { cleanHtml } from '../sanitizeHtml'
 import { effectiveFields, fillBlanksForPrint } from '../policyBlanks'
-import { loadBrandingImages, COMPANY_NAME } from '../../finance/utils/pdfHeader'
+import { loadBrandingImages, companyName } from '../../finance/utils/pdfHeader'
 
 // A signed policy as a PDF: the document's own wording, each fill-in line showing
 // what that person typed, their drawn signature on any signature line, and a
@@ -757,7 +757,7 @@ export function buildSignedPolicyPdf({ doc, prepared, signature, branding = null
       try { pdf.addImage(logo.dataUrl, logo.format, MX, 22, 63, 21, 'logo', 'FAST') } catch { /* text-only header */ }
     }
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(...MUTED)
-    pdf.text(COMPANY_NAME.toUpperCase(), PAGE_W - MX, 30, { align: 'right' })
+    pdf.text(companyName().toUpperCase(), PAGE_W - MX, 30, { align: 'right' })
     const running = pdf.splitTextToSize(title, CONTENT_W * 0.7)[0]
     pdf.text(running, PAGE_W - MX, 42, { align: 'right' })
     pdf.setDrawColor(...RULE); pdf.setLineWidth(0.6)
@@ -771,8 +771,8 @@ export function buildSignedPolicyPdf({ doc, prepared, signature, branding = null
   pdf.setProperties({
     title: `${title} — signed by ${signature.signer_name}`,
     subject: 'Signed policy copy',
-    author: COMPANY_NAME,
-    creator: COMPANY_NAME,
+    author: companyName(),
+    creator: companyName(),
   })
   return pdf
 }

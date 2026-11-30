@@ -9,6 +9,7 @@ import SupplierField from '../components/SupplierField'
 import SiteField from '../../customers/components/SiteField'
 import RefPicker from '../../../shared/components/RefPicker'
 import { searchQuotesForRef, searchJobsForRef, searchInvoicesForRef } from '../utils/refSearch'
+import { getSettings } from '../../settings/settingsStore'
 
 function today() {
   return new Date().toISOString().split('T')[0]
@@ -42,16 +43,16 @@ export default function NewPurchaseOrderPage() {
     expected_delivery_date: '',
     title: '',
     issue_date: today(),
-    due_date: addTerms(today(), 30),
+    due_date: addTerms(today(), getSettings().purchaseOrders.termsDays),
     reference: '',
-    payment_terms_days: 30,
+    payment_terms_days: getSettings().purchaseOrders.termsDays,
     quote_ref: null,
     job_ref: null,
     invoice_ref: null,
     status: 'draft',
     supplier_notes: '',
     delivery_notes: '',
-    notes: '',
+    notes: getSettings().documents.purchaseOrder.defaultNotes,
   })
 
   const [lineItems, setLineItems] = useState([])

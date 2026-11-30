@@ -11,7 +11,7 @@ import { toOptions } from '../../../shared/utils/listFilters'
 import { fetchPurchaseOrders } from '../services/purchaseOrderService'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { formatDate } from '../../../shared/utils/formatDate'
-import { PAYMENT_METHODS } from '../../../shared/constants/paymentTypes'
+import { paymentMethods } from '../../../shared/constants/settingsLists'
 
 const STATUS_COLORS = {
   draft:             'bg-gray-100 text-gray-600',
@@ -105,7 +105,7 @@ export default function PurchaseOrdersPage({ statusFilter }) {
     { key: 'invoiceRef',       label: 'Invoice #',     type: 'text', placeholder: 'Invoice number' },
     { key: 'keywords',         label: 'Keywords',      type: 'text', placeholder: 'Any words', hint: 'Searches the title, notes, terms, delivery notes and supplier notes' },
     ...(statusFilter ? [] : [{ key: 'status', label: 'Status', type: 'multi', options: toOptions(Object.keys(STATUS_COLORS)) }]),
-    { key: 'paymentMethod',    label: 'Payment Method', type: 'multi', options: [...toOptions(PAYMENT_METHODS), { value: 'none', label: 'Not recorded' }] },
+    { key: 'paymentMethod',    label: 'Payment Method', type: 'multi', options: [...toOptions(paymentMethods()), { value: 'none', label: 'Not recorded' }] },
     { key: 'issued',           label: 'Issued On',     type: 'dateRange' },
     { key: 'due',              label: 'Due Date',      type: 'dateRange' },
     { key: 'expectedDelivery', label: 'Delivery',      type: 'dateRange', hint: 'Expected delivery date' },

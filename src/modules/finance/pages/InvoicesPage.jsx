@@ -12,7 +12,7 @@ import { SA_PROVINCES } from '../../../shared/constants/regions'
 import { fetchInvoices } from '../services/invoiceService'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { formatDate } from '../../../shared/utils/formatDate'
-import { PAYMENT_METHODS } from '../../../shared/constants/paymentTypes'
+import { paymentMethods } from '../../../shared/constants/settingsLists'
 
 const STATUS_COLORS = {
   draft:       'bg-gray-100 text-gray-600',
@@ -107,7 +107,7 @@ export default function InvoicesPage({ statusFilter }) {
     ]),
     { key: 'paymentMethod', label: 'Payment Method', type: 'multi', options: [
       { value: 'PayFast', label: 'PayFast' },
-      ...toOptions(PAYMENT_METHODS),
+      ...toOptions(paymentMethods()),
       { value: 'none', label: 'Not recorded' },
     ] },
     { key: 'province',    label: 'Province',     type: 'multi', options: toOptions(SA_PROVINCES) },

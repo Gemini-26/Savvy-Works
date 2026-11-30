@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { createItem } from '../services/itemService'
 import { useCategories } from '../hooks/useCategories'
-import { ITEM_TYPE_LABELS, ITEM_UNITS } from '../../../shared/constants/itemTypes'
+import { ITEM_TYPE_LABELS } from '../../../shared/constants/itemTypes'
+import { itemUnits, defaultVatRate } from '../../../shared/constants/settingsLists'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
@@ -33,7 +34,7 @@ export default function NewItemPage() {
     category_id: '',
     cost_price:  '',
     sell_price:  '',
-    tax_rate:    '15',
+    tax_rate:    String(defaultVatRate()),
   })
 
   function set(field, value) {
@@ -125,7 +126,7 @@ export default function NewItemPage() {
 
           <Field label="Unit" required>
             <select required value={form.unit} onChange={e => set('unit', e.target.value)} className={inputCls}>
-              {ITEM_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+              {itemUnits().map(u => <option key={u} value={u}>{u}</option>)}
             </select>
           </Field>
 

@@ -15,8 +15,12 @@ import { fetchJobTechnicianSummary } from '../../planner/services/appointmentSer
 import { downloadInvoicePdf, previewInvoicePdf, invoicePdfBase64 } from '../utils/invoicePdf'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { formatDate } from '../../../shared/utils/formatDate'
-import { PAYMENT_METHODS } from '../../../shared/constants/paymentTypes'
 import { Eye } from 'lucide-react'
+import { useEditRule } from '../../settings/editRules'
+import EditLockedNote from '../../settings/components/EditLockedNote'
+import { paymentMethods } from '../../../shared/constants/settingsLists'
+import { fillTemplate } from '../../settings/fillTemplate'
+import { getSettings } from '../../settings/settingsStore'
 
 function formatDateTime(iso) {
   if (!iso) return null
@@ -106,6 +110,7 @@ export default function InvoiceDetailPage() {
   const [error,         setError]         = useState(null)
   const [form,          setForm]          = useState(null)
   const [lineItems,     setLineItems]     = useState([])
+  const editRule = useEditRule('invoices', form?.status)
   const [technicians,   setTechnicians]   = useState([])
   const [paying,        setPaying]        = useState(false)
   const [sending,       setSending]       = useState(false)
@@ -257,7 +262,11 @@ export default function InvoiceDetailPage() {
     try {
       const link = await generatePaymentLink()
       setPaymentLink(link)
-      const message = `Hi ${form.customers?.customer_name || ''}, here is your invoice ${form.invoice_ref || ''}${form.title ? ` for ${form.title}` : ''} — total ${formatCurrency(form.total)}. You can pay securely online here: ${link}`
+      // Wording from General Settings › Messages.
+      const message = fillTemplate(getSettings().messages.invoiceWhatsapp, {
+        customer: form.customers?.customer_name, ref: form.invoice_ref, title: form.title,
+        total: formatCurrency(form.total), link,
+      })
       window.open(buildWhatsappLink(customerPhone, message), '_blank', 'noopener')
       await logInvoiceEvent(id, 'link_sent_whatsapp', `Sent to ${customerPhone || 'customer'}`)
       fetchInvoiceEvents(id).then(setEvents).catch(() => {})
@@ -302,7 +311,10 @@ export default function InvoiceDetailPage() {
 
   function handleSendReceiptWhatsapp() {
     const phone = form.customers?.mobile || form.customers?.telephone || ''
-    const message = `Hi ${form.customers?.customer_name || ''}, thank you for your payment of ${formatCurrency(form.total)} for ${form.title || form.invoice_ref}. Your invoice is marked as paid — let us know if you'd like a copy of the receipt.`
+    const message = fillTemplate(getSettings().messages.receiptWhatsapp, {
+      customer: form.customers?.customer_name, ref: form.invoice_ref, title: form.title,
+      title_or_ref: form.title || form.invoice_ref, total: formatCurrency(form.total),
+    })
     window.open(buildWhatsappLink(phone, message), '_blank', 'noopener')
   }
 
@@ -390,10 +402,12 @@ export default function InvoiceDetailPage() {
             </Fragment>
           ) : (
             <Fragment key="view-actions">
-              <button type="button" onClick={() => setEditing(true)}
-                className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-blue-700 transition-colors">
-                ✏️ Edit
-              </button>
+              {editRule.canEdit ? (
+                <button type="button" onClick={() => setEditing(true)}
+                  className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-blue-700 transition-colors">
+                  ✏️ Edit
+                </button>
+              ) : <EditLockedNote reason={editRule.reason} />}
               <button type="button" onClick={() => previewInvoicePdf(form, lineItems, technicians)}
                 title="Opens the invoice as the customer will receive it"
                 className="flex items-center justify-center gap-1.5 bg-gray-100 text-gray-700 px-3 py-2 rounded text-sm font-semibold hover:bg-gray-200 transition-colors">
@@ -557,7 +571,7 @@ export default function InvoiceDetailPage() {
                   ? <p className="py-1.5 text-sm text-gray-800">{form.payment_method || '—'}</p>
                   : <select value={form.payment_method || ''} onChange={e => set('payment_method', e.target.value)} className={inputCls}>
                       <option value="">— Not recorded —</option>
-                      {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                      {paymentMethods(form.payment_method).map(m => <option key={m} value={m}>{m}</option>)}
                     </select>
               }
             </Field>

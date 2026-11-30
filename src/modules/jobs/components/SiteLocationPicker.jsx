@@ -4,7 +4,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { lookupSite } from '../../../shared/utils/siteLookup'
 import { googleSearchUrl, googleStreetViewUrl, googleSatelliteUrl, parseCoordinates } from '../../../shared/utils/mapLinks'
-import { DEFAULT_RADIUS_M, MIN_RADIUS_M, MAX_RADIUS_M, locationSearchKey } from '../../../shared/utils/siteLocation'
+import { defaultRadiusM, MIN_RADIUS_M, MAX_RADIUS_M, locationSearchKey } from '../../../shared/utils/siteLocation'
 
 const RADIUS_CHIPS = [50, 100, 150, 250, 500]
 
@@ -70,7 +70,7 @@ function ClickToPin({ onPick }) {
 export default function SiteLocationPicker({ value, onChange, picked = null, readOnly = false }) {
   const lat = value.site_lat
   const lng = value.site_lng
-  const radius = value.site_radius_m ?? DEFAULT_RADIUS_M
+  const radius = value.site_radius_m ?? defaultRadiusM()
   const source = value.site_geo_source
   const hasPoint = lat != null && lng != null
 
@@ -214,7 +214,7 @@ export default function SiteLocationPicker({ value, onChange, picked = null, rea
 
   function onRadiusBlur() {
     const n = parseInt(radiusText, 10)
-    const clamped = Number.isFinite(n) ? Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, n)) : DEFAULT_RADIUS_M
+    const clamped = Number.isFinite(n) ? Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, n)) : defaultRadiusM()
     setRadiusText(String(clamped))
     onChange({ site_radius_m: clamped })
   }

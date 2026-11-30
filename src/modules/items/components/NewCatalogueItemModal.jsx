@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { createItem } from '../services/itemService'
 import { useCategories } from '../hooks/useCategories'
-import { ITEM_TYPE_LABELS, ITEM_UNITS } from '../../../shared/constants/itemTypes'
+import { ITEM_TYPE_LABELS } from '../../../shared/constants/itemTypes'
+import { itemUnits, defaultVatRate } from '../../../shared/constants/settingsLists'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
@@ -27,7 +28,7 @@ export default function NewCatalogueItemModal({ initialName = '', onCreated, onC
   const [error, setError] = useState(null)
   const [form, setForm] = useState({
     item_code: '', name: initialName, description: '', item_type: 'Product',
-    unit: 'each', category_id: '', cost_price: '', sell_price: '', tax_rate: '15',
+    unit: 'each', category_id: '', cost_price: '', sell_price: '', tax_rate: String(defaultVatRate()),
   })
 
   const set = (field, value) => setForm(prev => ({ ...prev, [field]: value }))
@@ -96,7 +97,7 @@ export default function NewCatalogueItemModal({ initialName = '', onCreated, onC
           </Field>
           <Field label="Unit" required>
             <select value={form.unit} onChange={e => set('unit', e.target.value)} className={inputCls}>
-              {ITEM_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+              {itemUnits().map(u => <option key={u} value={u}>{u}</option>)}
             </select>
           </Field>
           <Field label="Cost Price (R)">

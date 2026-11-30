@@ -3,7 +3,7 @@ import { completeJob, fetchJobForPayment } from '../services/jobService'
 import { findInvoiceForJob, createInvoiceFromJob, updateInvoice, addChargeToJobInvoice, createPayfastPayment, buildPayfastPaymentLink, logInvoiceEvent } from '../../finance/services/invoiceService'
 import { buildWhatsappLink } from '../../../shared/utils/whatsapp'
 import SignaturePad from '../../../shared/components/SignaturePad'
-import { PAYMENT_TYPES } from '../../../shared/constants/paymentTypes'
+import { paymentTypes, defaultVatRate } from '../../../shared/constants/settingsLists'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
@@ -96,7 +96,7 @@ export default function CompleteJobModal({ jobId, signOffName, onClose, onComple
       // Lands on the job's Materials as well as the invoice, so the two agree.
       await addChargeToJobInvoice(invoiceId, job, {
         description: chargeDescription.trim(), quantity: 1, unit: 'each',
-        unit_price: Number(chargeAmount), tax_rate: 15,
+        unit_price: Number(chargeAmount), tax_rate: defaultVatRate(),
       })
       await generateLinkForInvoice(invoiceId)
       setShowAddCharge(false)
@@ -255,7 +255,7 @@ export default function CompleteJobModal({ jobId, signOffName, onClose, onComple
             <Field label="Payment Type" required>
               <select value={paymentType} onChange={e => setPaymentType(e.target.value)} className={inputCls}>
                 <option value="">— Select Payment Type —</option>
-                {PAYMENT_TYPES.map(t => <option key={t}>{t}</option>)}
+                {paymentTypes().map(t => <option key={t}>{t}</option>)}
               </select>
             </Field>
 

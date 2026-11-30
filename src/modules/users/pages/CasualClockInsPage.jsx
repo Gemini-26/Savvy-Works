@@ -13,9 +13,11 @@ import { teamPlace, teamShiftMs } from '../../../shared/utils/teamShiftText'
 import { formatHoursDuration } from '../../../shared/utils/shiftSummary'
 import { formatDate, formatTime, toDateStr } from '../../../shared/utils/formatDate'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
+import { getSettings } from '../../settings/settingsStore'
 
 // A shift this long is almost always a clock-out nobody tapped.
-const LONG_SHIFT_MS = 14 * 3_600_000
+// Clock-ins longer than this get a warning — General Settings › Planner & Timesheets.
+const longShiftMs = () => getSettings().timesheets.longShiftHours * 3_600_000
 
 const STATUS_FILTERS = [
   { key: 'all',  label: 'All' },
@@ -57,7 +59,7 @@ function matchesSearch(shift, needle) {
 function matchesStatus(shift, status) {
   if (status === 'in') return !shift.clock_out
   if (status === 'out') return !!shift.clock_out
-  if (status === 'long') return teamShiftMs(shift) > LONG_SHIFT_MS
+  if (status === 'long') return teamShiftMs(shift) > longShiftMs()
   return true
 }
 
@@ -317,7 +319,7 @@ export default function CasualClockInsPage() {
                                   <p className="text-sm font-semibold text-gray-700 tabular-nums flex items-center justify-end gap-1">
                                     <Clock size={12} className="text-gray-400" /> {formatHoursDuration(ms)}
                                   </p>
-                                  {ms > LONG_SHIFT_MS && (
+                                  {ms > longShiftMs() && (
                                     <p className="text-[11px] font-semibold text-amber-600">Long shift — check the times</p>
                                   )}
                                   {isAdmin && (

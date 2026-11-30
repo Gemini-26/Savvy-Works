@@ -190,11 +190,33 @@ export async function updateAppointmentStatus(appointmentId, status) {
     }).catch(() => {})
   }
 
+  // Emails the customer only when the job has Alert Customer by email ticked
+  // (the function decides). WhatsApp is the technician's own tap on the page.
   if (CUSTOMER_NOTIFIED_STATUSES.has(status)) {
-    await supabase.functions.invoke('notify-customer-status', {
+    const { data } = await supabase.functions.invoke('notify-customer-status', {
       body: { appointment_id: appointmentId, status },
-    }).catch(() => {})
+    }).catch(() => ({ data: null }))
+    if (data?.sent_to && appt?.job_id) {
+      await logActivity(appt.job_id, 'customer_emailed', `On Route email sent to ${data.sent_to}`).catch(() => {})
+    }
   }
+}
+
+// The number the On Route WhatsApp goes to: the site mobile (the field the job
+// form labels for alerts), then the job contact's, then the customer's.
+export function onRouteWhatsappPhone(job) {
+  return job?.site_mobile || job?.contact_mobile || job?.customers?.mobile || ''
+}
+
+export function onRouteWhatsappMessage(job, technicianName) {
+  const name = job?.contact_name || job?.customers?.customer_name || ''
+  const jobLabel = job?.title || job?.job_ref || 'your job'
+  const who = technicianName ? `${technicianName} from Savvy Civils and Plumbing is` : 'Your Savvy Civils and Plumbing technician is'
+  return `Hi${name ? ` ${name}` : ''}, ${who} on the way for ${jobLabel}${job?.job_ref && job?.title ? ` (${job.job_ref})` : ''}.`
+}
+
+export async function logOnRouteWhatsapp(jobId, phone) {
+  await logActivity(jobId, 'customer_whatsapped', `On Route WhatsApp opened for ${phone || 'customer'}`)
 }
 
 // Per-job clock in/out — reuses the same appointment_assignments columns

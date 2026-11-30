@@ -6,8 +6,16 @@ import { useTheme } from '../hooks/useTheme'
 //   variant="tiles"  – larger previews, for the profile pages
 //   variant="menu"   – compact 2×2 grid, for the user dropdown
 export default function ThemePicker({ variant = 'tiles' }) {
-  const { theme, setTheme, themes } = useTheme()
+  const { theme, setTheme, themes, locked } = useTheme()
   const compact = variant === 'menu'
+
+  if (locked) {
+    return (
+      <p className={`text-xs text-gray-500 ${compact ? 'px-4 pb-1' : ''}`}>
+        Your company has set the colour theme for everyone.
+      </p>
+    )
+  }
 
   return (
     <div

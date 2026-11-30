@@ -7,18 +7,30 @@ import { fetchAppointmentsForDay } from '../services/appointmentService'
 import AppointmentModal from '../components/AppointmentModal'
 import AppointmentPreviewModal from '../components/AppointmentPreviewModal'
 import { APPOINTMENT_STATUS_META as STATUS_META } from '../../../shared/constants/appointmentStatuses'
+import { getSettings } from '../../settings/settingsStore'
 
 // ─── Grid constants ───────────────────────────────────────────────────────────
-const DAY_START = 6     // 06:00
-const DAY_END   = 20    // 20:00
+// Working day shown on the grid — General Settings › Planner & Timesheets.
+// Read when the page renders (see syncPlannerHours), not at import time,
+// because the settings load after sign-in.
+let DAY_START = 6     // 06:00
+let DAY_END   = 20    // 20:00
 const CELL_W    = 88    // px per hour
 const ROW_H     = 60    // px per technician row (single job — no overlaps)
 const LANE_H    = 30    // px per stacked job when a tech has overlapping jobs
 const LANE_GAP  = 4     // px gap between stacked lanes
 const ROW_PAD   = 6     // px vertical padding inside a row
 const NAME_W    = 208   // px for the left name column
-const HOURS     = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i)
-const GRID_W    = HOURS.length * CELL_W
+let HOURS     = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i)
+let GRID_W    = HOURS.length * CELL_W
+
+function syncPlannerHours() {
+  const { dayStart, dayEnd } = getSettings().planner
+  DAY_START = dayStart
+  DAY_END   = Math.max(dayEnd, dayStart + 1)
+  HOURS     = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i)
+  GRID_W    = HOURS.length * CELL_W
+}
 
 // Greedily assigns each appointment to a vertical "lane" so that jobs
 // overlapping in time for the same technician stack below each other
@@ -153,6 +165,7 @@ function TechRow({ tech, appointments, onPreview, onClickCell, isUnassigned }) {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function TimePlannerPage() {
+  syncPlannerHours()
   const [date,          setDate]          = useState(today())
   const [appointments,  setAppointments]  = useState([])
   const [loading,       setLoading]       = useState(true)
@@ -175,7 +188,7 @@ export default function TimePlannerPage() {
   // Scroll to 07:00 on load
   useEffect(() => {
     if (!loading && scrollRef.current) {
-      scrollRef.current.scrollLeft = (7 - DAY_START) * CELL_W - 20
+      scrollRef.current.scrollLeft = Math.max(0, (7 - DAY_START) * CELL_W - 20)
     }
   }, [loading])
 

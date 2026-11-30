@@ -4,8 +4,10 @@ import { replaceLineItems } from '../../../shared/services/lineItemsService'
 import { JOB_ASSIGNEES_SELECT, jobAssignees, jobIdsForStaffNamed } from '../../../shared/utils/assignees'
 import { buildFilters, keywordGroups } from '../../../shared/utils/listFilters'
 import { nextPurchaseOrderNumber } from '../../../shared/utils/generateDocumentNumber'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 
 // Everything the Keywords box and the search bar look through: every text
 // field on the PO, plus its customer, linked job / quote / invoice, the job's
@@ -48,7 +50,7 @@ export async function fetchPurchaseOrders(statusFilter, page = 0, search = '', f
     .from('purchase_orders')
     .select(`*, jobs(${JOB_ASSIGNEES_SELECT})`, { count: 'exact' })
     .order('created_at', { ascending: false })
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   const orGroups = await keywordGroups(search, PO_KEYWORDS)
 
@@ -61,7 +63,7 @@ export async function fetchPurchaseOrders(statusFilter, page = 0, search = '', f
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data: (data ?? []).map(po => ({ ...po, assignees: jobAssignees(po.jobs) })), count, page, pageSize: PAGE_SIZE }
+  return { data: (data ?? []).map(po => ({ ...po, assignees: jobAssignees(po.jobs) })), count, page, pageSize: pageSize() }
 }
 
 export async function fetchPurchaseOrder(id) {

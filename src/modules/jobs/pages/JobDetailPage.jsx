@@ -9,7 +9,7 @@ import { PENDING_RESPONSE_STATUSES, updateAppointmentStatus } from '../../techni
 import AppointmentModal from '../../planner/components/AppointmentModal'
 import CompleteJobModal from '../components/CompleteJobModal'
 import EditClockTimesModal from '../components/EditClockTimesModal'
-import { DEFAULT_RADIUS_M } from '../../../shared/utils/siteLocation'
+import { defaultRadiusM } from '../../../shared/utils/siteLocation'
 import SiteLocationPicker from '../components/SiteLocationPicker'
 import SiteAddressInput from '../components/SiteAddressInput'
 import GeoCheckBadge from '../components/GeoCheckBadge'
@@ -27,7 +27,9 @@ import { formatHoursDuration } from '../../../shared/utils/shiftSummary'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
-import { JOB_TYPES } from '../../../shared/constants/jobTypes'
+import { useEditRule } from '../../settings/editRules'
+import EditLockedNote from '../../settings/components/EditLockedNote'
+import { jobTypes } from '../../../shared/constants/settingsLists'
 
 // On-site duration for one clock-in window - "in progress" until clocked out.
 function onSiteDuration(start, end) {
@@ -60,6 +62,7 @@ const ACTIVITY_DOT_COLORS = {
   job_created:               'bg-blue-500',
   job_updated:                'bg-gray-400',
   customer_emailed:           'bg-green-500',
+  customer_whatsapped:        'bg-green-500',
   technician_assigned:       'bg-indigo-500',
   technician_reassigned:      'bg-indigo-500',
   technician_accepted:        'bg-blue-500',
@@ -133,6 +136,7 @@ export default function JobDetailPage() {
   const [error,         setError]         = useState(null)
   const [activeTab,     setActiveTab]     = useState('Job Details')
   const [form,          setForm]          = useState(null)
+  const editRule = useEditRule('jobs', form ? toDbStatus(form.status) : null)
   const [appointments,  setAppointments]  = useState([])
   const [apptLoading,   setApptLoading]   = useState(false)
   const [apptModal,     setApptModal]     = useState(false)
@@ -452,7 +456,7 @@ export default function JobDetailPage() {
       site_notes:         d.site_notes         ?? '',
       site_lat:           d.site_lat           ?? null,
       site_lng:           d.site_lng           ?? null,
-      site_radius_m:      d.site_radius_m      ?? DEFAULT_RADIUS_M,
+      site_radius_m:      d.site_radius_m      ?? defaultRadiusM(),
       site_geo_source:    d.site_geo_source    ?? null,
       completion_notes:   d.completion_notes   ?? '',
       materials_used:     d.materials_used     ?? '',
@@ -545,12 +549,12 @@ export default function JobDetailPage() {
                 Cancel
               </button>
             </Fragment>
-          ) : (
+          ) : editRule.canEdit ? (
             <button key="view-actions" type="button" onClick={() => setEditing(true)}
               className="flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-blue-700 transition-colors">
               ✏️ Edit
             </button>
-          )}
+          ) : <EditLockedNote key="view-locked" reason={editRule.reason} />}
           {!editing && !['pending_confirmation', 'completed', 'invoiced', 'cancelled'].includes(statusKey) && (
             <button type="button" onClick={() => setCompleteModal(true)}
               className="flex items-center gap-1.5 bg-green-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-green-700 transition-colors">
@@ -1140,7 +1144,7 @@ export default function JobDetailPage() {
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.job_type || '—'}</p>
                   : <select value={form.job_type} onChange={e => set('job_type', e.target.value)} className={inputCls}>
-                      {JOB_TYPES.map(t => <option key={t}>{t}</option>)}
+                      {jobTypes(form.job_type).map(t => <option key={t}>{t}</option>)}
                     </select>
                 }
               </Field>
@@ -1243,7 +1247,7 @@ export default function JobDetailPage() {
                 }
               </Field>
 
-              <Field label="SMS Alert">
+              <Field label="On Route WhatsApp Alert">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.sms_alert ? 'Yes' : 'No'}</p>
                   : <div className="flex items-center gap-4 mt-1 text-sm text-gray-700">

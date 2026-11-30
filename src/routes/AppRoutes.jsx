@@ -3,7 +3,7 @@ import Layout from '../components/Layout'
 import Login from '../pages/Login'
 import Dashboard from '../pages/Dashboard'
 import Soon from '../shared/components/Soon'
-import { generateModuleRoutes } from './moduleRoutes'
+import { generateModuleRoutes, UNFINISHED_PATHS } from './moduleRoutes'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useEffect } from 'react'
 import { supabase } from '../lib/supabase'
@@ -21,10 +21,17 @@ import PolicyReadPage from '../modules/policies/pages/PolicyReadPage'
 import PolicySignForTeamMemberPage from '../modules/policies/pages/PolicySignForTeamMemberPage'
 import PolicyLinkSignPage from '../modules/policies/pages/PolicyLinkSignPage'
 import NoProfileScreen from '../components/NoProfileScreen'
+import PageGuard from '../modules/settings/components/PageGuard'
+import { useSettingsBootstrap } from '../modules/settings/useSettingsBootstrap'
+import { registerUnfinishedPaths, useSettings } from '../modules/settings/settingsStore'
+
+registerUnfinishedPaths(UNFINISHED_PATHS)
 
 export default function AppRoutes({ session }) {
   const routes = generateModuleRoutes()
   const { profile, loading, failed } = useCurrentUser()
+  const settings = useSettings()
+  useSettingsBootstrap(session, profile)
 
   // Someone deactivated while already signed in: the server ends their session
   // (and bans the login), but this tab won't notice until it next talks to the
@@ -94,8 +101,8 @@ export default function AppRoutes({ session }) {
           <Route path="/" element={<TechnicianLayout profile={profile} />}>
             <Route index element={<MyJobsPage profile={profile} />} />
             <Route path="jobs/:id" element={<JobDetailPage profile={profile} />} />
-            <Route path="schedule" element={<MySchedulePage profile={profile} />} />
-            <Route path="tools" element={<MyToolsPage profile={profile} />} />
+            {settings.technicianApp.showSchedule && <Route path="schedule" element={<MySchedulePage profile={profile} />} />}
+            {settings.technicianApp.showTools && <Route path="tools" element={<MyToolsPage profile={profile} />} />}
             <Route path="profile" element={<ProfilePage profile={profile} />} />
             <Route path="profile/documents" element={<ProfileDocumentsPage profile={profile} />} />
             <Route path="profile/policies" element={<MyPoliciesPage profile={profile} />} />
@@ -118,14 +125,14 @@ export default function AppRoutes({ session }) {
             {/* Lets non-technician staff (admins) accept/attend/complete their
                 own appointment assignments through the exact same flow a
                 technician uses, instead of a separate admin-only shortcut. */}
-            <Route path="my-jobs" element={<MyJobsPage profile={profile} basePath="/my-jobs" />} />
-            <Route path="my-jobs/:id" element={<JobDetailPage profile={profile} />} />
+            <Route path="my-jobs" element={<PageGuard><MyJobsPage profile={profile} basePath="/my-jobs" /></PageGuard>} />
+            <Route path="my-jobs/:id" element={<PageGuard><JobDetailPage profile={profile} /></PageGuard>} />
 
             {routes.map((route) => (
               <Route
                 key={route.path}
                 path={route.path}
-                element={route.element}
+                element={<PageGuard>{route.element}</PageGuard>}
               />
             ))}
 

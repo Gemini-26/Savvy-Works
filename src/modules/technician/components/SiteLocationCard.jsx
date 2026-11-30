@@ -3,7 +3,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Navigation } from 'lucide-react'
 import { directionsUrl } from '../../../shared/utils/mapLinks'
-import { DEFAULT_RADIUS_M, isSitePinConfirmed } from '../../../shared/utils/siteLocation'
+import { defaultRadiusM, isSitePinConfirmed } from '../../../shared/utils/siteLocation'
 
 const pinIcon = L.divIcon({
   className: '',
@@ -35,7 +35,7 @@ export default function SiteLocationCard({ job }) {
   const address = addressLine(job)
   if (!confirmed && !address) return null
 
-  const radius = job.site_radius_m ?? DEFAULT_RADIUS_M
+  const radius = job.site_radius_m ?? defaultRadiusM()
   const destination = confirmed ? { lat: job.site_lat, lng: job.site_lng } : address
 
   return (

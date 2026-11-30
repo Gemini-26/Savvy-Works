@@ -6,15 +6,20 @@ import { forgetThisDevice } from '../../../shared/services/pushService'
 import ClockBubble from '../../../shared/components/ClockBubble'
 import PolicyReminder from '../../policies/components/PolicyReminder'
 import Avatar from '../../../shared/components/Avatar'
+import { useSettings } from '../../settings/settingsStore'
 
 const tabs = [
   { to: '/', label: 'My Jobs', icon: Briefcase, end: true },
-  { to: '/schedule', label: 'Schedule', icon: CalendarDays },
-  { to: '/tools', label: 'My Tools', icon: Wrench },
+  { to: '/schedule', label: 'Schedule', icon: CalendarDays, setting: 'showSchedule' },
+  { to: '/tools', label: 'My Tools', icon: Wrench, setting: 'showTools' },
   { to: '/profile', label: 'Profile', icon: User },
 ]
 
 export default function TechnicianLayout({ profile }) {
+  // Schedule / My Tools can be switched off in General Settings › Technician App.
+  const app = useSettings().technicianApp
+  const shownTabs = tabs.filter(t => !t.setting || app[t.setting])
+
   async function handleLogout() {
     await forgetThisDevice()
     await supabase.auth.signOut()
@@ -48,7 +53,7 @@ export default function TechnicianLayout({ profile }) {
       </main>
 
       <nav className="fixed bottom-0 inset-x-0 z-10 bg-white border-t border-gray-200 flex">
-        {tabs.map(({ to, label, icon: Icon, end }) => (
+        {shownTabs.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}

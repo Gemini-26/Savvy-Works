@@ -3,8 +3,10 @@ import { lineItemRow } from '../../../shared/utils/lineItemRow'
 import { replaceLineItems } from '../../../shared/services/lineItemsService'
 import { buildFilters, keywordGroups } from '../../../shared/utils/listFilters'
 import { nextQuoteNumber, nextJobNumber } from '../../../shared/utils/generateDocumentNumber'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 
 // Everything the Keywords box and the search bar look through: every text
 // field on the quote, plus its customer, assigned person, linked job / lead,
@@ -45,7 +47,7 @@ export async function fetchQuotes(statusFilter, page = 0, search = '', filters =
     .from('quotes')
     .select('*, customers(customer_name), profiles(full_name)', { count: 'exact' })
     .order('created_at', { ascending: false })
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   const orGroups = []
   orGroups.push(...await keywordGroups(search, QUOTE_KEYWORDS))
@@ -56,7 +58,7 @@ export async function fetchQuotes(statusFilter, page = 0, search = '', filters =
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data, count, page, pageSize: PAGE_SIZE }
+  return { data, count, page, pageSize: pageSize() }
 }
 
 export async function fetchQuote(id) {

@@ -7,12 +7,12 @@ import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import { downloadPurchaseOrderPdf, previewPurchaseOrderPdf } from '../utils/purchaseOrderPdf'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { formatDate } from '../../../shared/utils/formatDate'
-import { PAYMENT_METHODS } from '../../../shared/constants/paymentTypes'
 import { Eye } from 'lucide-react'
 import SupplierField from '../components/SupplierField'
 import SiteField from '../../customers/components/SiteField'
 import RefPicker from '../../../shared/components/RefPicker'
 import { searchQuotesForRef, searchJobsForRef, searchInvoicesForRef } from '../utils/refSearch'
+import { paymentMethods } from '../../../shared/constants/settingsLists'
 
 const PAYMENT_TERMS_OPTIONS = [0, 7, 14, 30, 60, 90]
 
@@ -230,7 +230,7 @@ export default function PurchaseOrderDetailPage() {
                 ? <p className="py-1.5 text-sm text-gray-800">{form.payment_method || '—'}</p>
                 : <select value={form.payment_method || ''} onChange={e => set('payment_method', e.target.value)} className={inputCls}>
                     <option value="">— Not recorded —</option>
-                    {PAYMENT_METHODS.map(m => <option key={m} value={m}>{m}</option>)}
+                    {paymentMethods(form.payment_method).map(m => <option key={m} value={m}>{m}</option>)}
                   </select>
               }
             </Field>

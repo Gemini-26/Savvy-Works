@@ -1,6 +1,8 @@
 import { supabase } from '../../../lib/supabase'
+import { getSettings } from '../../settings/settingsStore'
 
-const PAGE_SIZE = 50
+// Rows per page come from Settings › General Settings › Lists & Tables.
+const pageSize = () => getSettings().lists.pageSize
 
 export async function fetchSuppliers(search = '', page = 0) {
   let query = supabase
@@ -8,7 +10,7 @@ export async function fetchSuppliers(search = '', page = 0) {
     .select('*', { count: 'exact' })
     .eq('active', true)
     .order('name')
-    .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
   if (search) {
     query = query.or(`name.ilike.%${search}%,contact_name.ilike.%${search}%,email.ilike.%${search}%`)
@@ -16,7 +18,7 @@ export async function fetchSuppliers(search = '', page = 0) {
 
   const { data, error, count } = await query
   if (error) throw error
-  return { data, count, page, pageSize: PAGE_SIZE }
+  return { data, count, page, pageSize: pageSize() }
 }
 
 export async function fetchSupplier(id) {

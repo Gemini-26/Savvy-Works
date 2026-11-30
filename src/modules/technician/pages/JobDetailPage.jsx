@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, MapPin, Phone, Clock, Camera, Trash2, Paperclip, Loader2, CalendarPlus, RotateCcw } from 'lucide-react'
-import { fetchMyAppointment, fetchMyJobVisits, bookFollowUpVisit, respondToAppointment, updateAppointmentStatus, clockIn, clockOut, PENDING_RESPONSE_STATUSES } from '../services/technicianService'
+import { fetchMyAppointment, fetchMyJobVisits, bookFollowUpVisit, respondToAppointment, updateAppointmentStatus, clockIn, clockOut, PENDING_RESPONSE_STATUSES, onRouteWhatsappPhone, onRouteWhatsappMessage, logOnRouteWhatsapp } from '../services/technicianService'
+import { buildWhatsappLink } from '../../../shared/utils/whatsapp'
 import { useRefreshOnFocus } from '../../../shared/hooks/useRefreshOnFocus'
 import { APPOINTMENT_STATUS_META, TECH_UPDATABLE_STATUSES, PAUSED_STATUSES } from '../../../shared/constants/appointmentStatuses'
 import { fetchJobPhotos, uploadJobPhotos, deleteJobPhoto, fetchJobDocuments, uploadJobDocument, deleteJobDocument } from '../../jobs/services/jobService'
@@ -398,6 +399,25 @@ export default function JobDetailPage({ profile }) {
                 🚐 On Route — Notify Customer
               </button>
             )}
+            {appt.status === 'on_route' && appt.jobs?.sms_alert && (() => {
+              const phone = onRouteWhatsappPhone(appt.jobs)
+              const firstName = (profile?.full_name || '').trim().split(/\s+/)[0]
+              return (
+                <div className="rounded-lg border border-green-200 bg-green-50 p-2.5 space-y-2">
+                  <p className="text-xs text-green-800">
+                    This customer asked for an On Route alert. Tap below, then press <strong>Send</strong> in WhatsApp.
+                  </p>
+                  <a
+                    href={buildWhatsappLink(phone, onRouteWhatsappMessage(appt.jobs, firstName))}
+                    target="_blank" rel="noreferrer"
+                    onClick={() => logOnRouteWhatsapp(appt.job_id, phone).catch(() => {})}
+                    className="block w-full text-center bg-[#25D366] text-white text-sm font-semibold py-2.5 rounded-lg hover:opacity-90"
+                  >
+                    📲 WhatsApp the customer{phone ? ` (${phone})` : ' — no mobile on file, pick a contact'}
+                  </a>
+                </div>
+              )
+            })()}
             <select
               disabled={busy}
               value=""

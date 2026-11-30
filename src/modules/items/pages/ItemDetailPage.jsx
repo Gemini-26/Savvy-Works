@@ -3,8 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { fetchItem, updateItem, deleteItem } from '../services/itemService'
 import { useCategories } from '../hooks/useCategories'
-import { ITEM_TYPE_LABELS, ITEM_UNITS } from '../../../shared/constants/itemTypes'
+import { ITEM_TYPE_LABELS } from '../../../shared/constants/itemTypes'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
+import { itemUnits } from '../../../shared/constants/settingsLists'
 
 const inputCls    = 'w-full px-3 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
 
@@ -176,7 +177,7 @@ export default function ItemDetailPage() {
           <Field label="Unit">
             {ro ? <p className="py-1.5 text-sm text-gray-800">{form.unit}</p>
                 : <select value={form.unit} onChange={e => set('unit', e.target.value)} className={inputCls}>
-                    {ITEM_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    {itemUnits(form.unit).map(u => <option key={u} value={u}>{u}</option>)}
                   </select>}
           </Field>
 
