@@ -305,3 +305,28 @@ export async function fetchConvertedTeamMemberIds() {
   }
   return new Set((data || []).map(r => r.former_team_member_id))
 }
+
+// Every user login in the company, for spotting team members who already have
+// one (so the bulk screen links them instead of making a second login).
+export async function fetchExistingLogins() {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, email, role, is_active, former_team_member_id')
+  if (error) throw error
+  return data || []
+}
+
+// A team member who already has a login (made separately): link the two so
+// their On-Site Log follows them, then switch the team member record off —
+// the same end state as "Make user", without creating a second login.
+export async function linkTeamMemberToExistingUser(member, profileId) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ former_team_member_id: member.id })
+    .eq('id', profileId)
+    .select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('That login could not be updated.')
+  await setTeamMemberActive(member.id, false)
+  return { profileId }
+}

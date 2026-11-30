@@ -123,12 +123,20 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
           subtitle="Labourers and helpers technicians can bring along when they clock in on a job — open one to see their on-site hours"
         />
         {isAdmin && activeOnly && (
+          <div className="flex gap-2">
+          <button
+            onClick={() => navigate('/users/team/make-users')}
+            className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-colors"
+          >
+            Make users in bulk
+          </button>
           <button
             onClick={() => setShowForm(v => !v)}
             className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 transition-colors"
           >
             {showForm ? 'Cancel' : '+ Add Team Member'}
           </button>
+          </div>
         )}
       </div>
 
