@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -7,12 +8,7 @@ const corsHeaders = {
 
 const supabaseUrl    = Deno.env.get('SUPABASE_URL') ?? ''
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-const resendApiKey   = Deno.env.get('RESEND_API_KEY') ?? ''
-// Same secret as send-invoice-receipt / notify-customer-status — once a real
-// domain is verified in Resend, setting it once fixes all three.
-const fromEmail      = Deno.env.get('RECEIPT_FROM_EMAIL') ?? 'onboarding@resend.dev'
-// The sending address is a no-reply one with no mailbox, so replies go here instead.
-const replyTo        = Deno.env.get('REPLY_TO_EMAIL') ?? 'sales@savvyplumbing.co.za'
+// Sending (Microsoft 365 or Resend) and its secrets live in ../_shared/sendEmail.ts.
 
 const adminClient = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
@@ -22,19 +18,6 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   })
-}
-
-// Resend answers a refusal with { name, message }. Staff see this on screen, so
-// say what it actually objected to rather than a bare "failed". The two common
-// causes are the sending domain not being verified yet, and the sandbox sender
-// (which only delivers to the Resend account's own address).
-function describeResendFailure(status: number, body: string) {
-  let message = ''
-  try { message = JSON.parse(body)?.message ?? '' } catch { /* not JSON */ }
-  if (/not verified|verify (a|your) domain|testing emails/i.test(message || body)) {
-    return 'The sending domain isn’t verified in Resend yet, so customer emails can’t go out. Add the DNS records Resend lists for the domain, then click Verify there.'
-  }
-  return message ? `The email service refused it: ${message}` : `The email service refused it (error ${status}).`
 }
 
 // Job text is typed by staff and ends up in an email body, so it's escaped.
@@ -66,7 +49,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    if (!serviceRoleKey || !supabaseUrl || !resendApiKey) {
+    if (!serviceRoleKey || !supabaseUrl || !emailConfigured()) {
       return json({ error: 'Server misconfigured' }, 500)
     }
 
@@ -140,30 +123,18 @@ Deno.serve(async (req) => {
       .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#666">${esc(k)}</td><td style="padding:4px 0"><strong>${esc(v)}</strong></td></tr>`)
       .join('')
 
-    const resendResp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: `${companyName} <${fromEmail}>`,
-        reply_to: replyTo,
-        to: [recipientEmail],
-        subject: `Your job has been booked${job.job_ref ? ` — ${job.job_ref}` : ''}`,
-        html:
-          `<p>Hi ${esc(customerName)},</p>` +
-          `<p>We've booked your job with ${esc(companyName)}. Here are the details:</p>` +
-          `<table style="border-collapse:collapse">${table}</table>` +
-          `<p>We'll be in touch if anything changes. If you have any questions, just reply to this email.</p>`,
-      }),
+    const sent = await sendEmail({
+      fromName: companyName,
+      to: recipientEmail,
+      subject: `Your job has been booked${job.job_ref ? ` — ${job.job_ref}` : ''}`,
+      html:
+        `<p>Hi ${esc(customerName)},</p>` +
+        `<p>We've booked your job with ${esc(companyName)}. Here are the details:</p>` +
+        `<table style="border-collapse:collapse">${table}</table>` +
+        `<p>We'll be in touch if anything changes. If you have any questions, just reply to this email.</p>`,
     })
 
-    if (!resendResp.ok) {
-      const body = await resendResp.text()
-      console.error('notify-customer-job: Resend error', resendResp.status, body)
-      return json({ error: describeResendFailure(resendResp.status, body) }, 502)
-    }
+    if (!sent.ok) return json({ error: sent.error }, sent.status)
 
     return json({ ok: true, sent_to: recipientEmail })
 

@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -7,14 +8,17 @@ const corsHeaders = {
 
 const supabaseUrl    = Deno.env.get('SUPABASE_URL') ?? ''
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-const resendApiKey   = Deno.env.get('RESEND_API_KEY') ?? ''
-const fromEmail      = Deno.env.get('RECEIPT_FROM_EMAIL') ?? 'onboarding@resend.dev'
-// The sending address is a no-reply one with no mailbox, so replies go here instead.
-const replyTo        = Deno.env.get('REPLY_TO_EMAIL') ?? 'sales@savvyplumbing.co.za'
+// Sending (Microsoft 365 or Resend) and its secrets live in ../_shared/sendEmail.ts.
 
 const adminClient = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
+
+// Job text is typed by staff and ends up in an email body, so it's escaped.
+function esc(value: unknown) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
 
 // Only statuses worth telling the customer about get a message here —
 // keep this in sync with CUSTOMER_NOTIFIED_STATUSES in
@@ -29,7 +33,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    if (!serviceRoleKey || !supabaseUrl || !resendApiKey) {
+    if (!serviceRoleKey || !supabaseUrl || !emailConfigured()) {
       return new Response(JSON.stringify({ error: 'Server misconfigured' }), {
         status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
@@ -82,7 +86,7 @@ Deno.serve(async (req) => {
     // send-invoice-receipt, since this runs with the service-role key.
     const { data: appt, error: apptError } = await adminClient
       .from('appointments')
-      .select('id, company_id, jobs ( title, job_ref, customers ( customer_name, email ) )')
+      .select('id, company_id, jobs ( title, job_ref, alert_by_email, contact_name, contact_email, customers ( customer_name, email ) )')
       .eq('id', appointment_id)
       .eq('company_id', callerProfile.company_id)
       .maybeSingle()
@@ -93,7 +97,15 @@ Deno.serve(async (req) => {
       })
     }
 
-    const recipientEmail = appt.jobs?.customers?.email
+    // Same rule as the booking email: only customers whose job has
+    // "Alert Customer - By Email" ticked get emailed.
+    if (!appt.jobs?.alert_by_email) {
+      return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'Alert Customer by email is not ticked on this job' }), {
+        status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const recipientEmail = (appt.jobs?.contact_email || appt.jobs?.customers?.email || '').trim()
     if (!recipientEmail) {
       // No email on file for this customer — nothing we can do, but not a hard failure.
       return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'no customer email on file' }), {
@@ -101,33 +113,23 @@ Deno.serve(async (req) => {
       })
     }
 
-    const customerName = appt.jobs?.customers?.customer_name || 'there'
+    const customerName = appt.jobs?.contact_name || appt.jobs?.customers?.customer_name || 'there'
     const jobLabel = appt.jobs?.title || appt.jobs?.job_ref || 'your job'
 
-    const resendResp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: `Savvy Civils and Plumbing <${fromEmail}>`,
-        reply_to: replyTo,
-        to: [recipientEmail],
-        subject: 'Your technician is on the way',
-        html: `<p>Hi ${customerName},</p><p>${messageFor(jobLabel)}</p>`,
-      }),
+    const sent = await sendEmail({
+      fromName: 'Savvy Civils and Plumbing',
+      to: recipientEmail,
+      subject: 'Your technician is on the way',
+      html: `<p>Hi ${esc(customerName)},</p><p>${esc(messageFor(jobLabel))}</p>`,
     })
 
-    if (!resendResp.ok) {
-      const body = await resendResp.text()
-      console.error('notify-customer-status: Resend error', resendResp.status, body)
-      return new Response(JSON.stringify({ error: 'Failed to send email' }), {
-        status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    if (!sent.ok) {
+      return new Response(JSON.stringify({ error: sent.error }), {
+        status: sent.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    return new Response(JSON.stringify({ ok: true }), {
+    return new Response(JSON.stringify({ ok: true, sent_to: recipientEmail }), {
       status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
 
