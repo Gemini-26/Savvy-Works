@@ -184,6 +184,7 @@ export const NAV = [
           { label: 'Inactive Users', path: '/users/inactive' },
           { label: 'User Logs',      path: '/users/logs' },
           { label: 'Profile Audit Log', path: '/users/audit' },
+          { label: 'Credential Vault',  path: '/users/credentials' },
           { label: 'Face Clock-in',  path: '/users/face' },
         ],
       },

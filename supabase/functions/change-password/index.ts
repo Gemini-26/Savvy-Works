@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { encryptSecret, vaultKeyConfigured } from '../_shared/vaultCrypto.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -11,6 +12,52 @@ const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 const adminClient = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
+
+async function updateVaultPassword(
+  caller: { id: string, company_id: string, full_name: string | null },
+  profileId: string,
+  newPassword: string,
+) {
+  const { data: entry } = await adminClient
+    .from('credential_vault_entries')
+    .select('id, full_name')
+    .eq('profile_id', profileId)
+    .eq('company_id', caller.company_id)
+    .maybeSingle()
+  if (!entry) return
+
+  const canEncrypt = vaultKeyConfigured()
+  const { error } = await adminClient.from('credential_vault_entries').update(canEncrypt
+    ? { password_cipher: await encryptSecret(newPassword, entry.id), password_set_at: new Date().toISOString(), updated_at: new Date().toISOString(), updated_by: caller.id }
+    : { password_cipher: null, password_set_at: null, notes: 'Password changed on the user page while the vault key was not set — not on record.', updated_at: new Date().toISOString(), updated_by: caller.id },
+  ).eq('id', entry.id)
+  if (error) throw new Error(error.message)
+
+  await adminClient.from('credential_vault_access_log').insert({
+    company_id: caller.company_id,
+    profile_id: caller.id,
+    actor_name: caller.full_name,
+    event: 'password_changed_elsewhere',
+    entry_id: entry.id,
+    entry_name: entry.full_name,
+    detail: 'Change Password on the user page',
+  })
+
+  const { data: itAdmins } = await adminClient
+    .from('credential_vault_it_admins')
+    .select('profile_id')
+    .eq('company_id', caller.company_id)
+  const recipients = (itAdmins ?? []).map(r => r.profile_id).filter(id => id !== caller.id)
+  if (recipients.length) {
+    await adminClient.from('notifications').insert(recipients.map(user_id => ({
+      company_id: caller.company_id,
+      user_id,
+      title: 'Credential Vault password changed',
+      body: `${caller.full_name || 'An admin'} changed ${entry.full_name}'s password on their user page. The vault now holds the new one.`,
+      link: '/users/credentials',
+    })))
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -44,7 +91,7 @@ Deno.serve(async (req) => {
     // Only admins may change another user's password
     const { data: callerProfile, error: callerProfileError } = await adminClient
       .from('profiles')
-      .select('id, role, company_id')
+      .select('id, role, company_id, full_name')
       .eq('auth_user_id', caller.id)
       .maybeSingle()
 
@@ -95,6 +142,15 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: updateError.message || 'Failed to update password' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
+    }
+
+    // Keep the Credential Vault in step: if this person has a vault entry,
+    // it gets the new password, the change is logged, and IT is told.
+    // Best effort: the password change itself has already worked.
+    try {
+      await updateVaultPassword(callerProfile, profileId, newPassword)
+    } catch (err) {
+      console.error('Credential Vault update failed:', (err as Error).message)
     }
 
     // Auto-resolve any pending password change request for this profile

@@ -252,6 +252,9 @@ export async function convertTeamMemberToUser(member, { email, phone, role, pass
     full_name: member.full_name,
     role,
     phone: phone || null,
+    former_team_member_id: member.id,
+    // A "set it later" password is a throwaway; only a real one is kept.
+    vault_password: !!password,
   })
 
   // The login exists now; a failure below must not hide that from the admin.

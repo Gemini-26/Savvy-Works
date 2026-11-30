@@ -459,3 +459,11 @@ enabled = true
 # PayFast webhook on 2026-09-08).
 verify_jwt = false
 entrypoint = "./functions/send-push/index.ts"
+
+[functions.credential-vault]
+enabled = true
+# Checks the caller's login itself (adminClient.auth.getUser) and then their
+# password again before opening the vault. Explicit so a plain
+# `supabase functions deploy` does not fall back to verify_jwt = true.
+verify_jwt = false
+entrypoint = "./functions/credential-vault/index.ts"

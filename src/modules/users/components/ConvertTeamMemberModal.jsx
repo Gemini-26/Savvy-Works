@@ -110,6 +110,10 @@ export default function ConvertTeamMemberModal({ member, clockedIn = false, onCl
             {member.full_name} moves to Active Users. Their team member record is deactivated, not deleted, so past clock-ins, on-site hours and documents stay under Inactive Team Members.
           </p>
 
+          <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+            Their login email{setPasswordNow ? ' and password are' : ' is'} saved, encrypted, in the Credential Vault (Users › Credential Vault).
+          </p>
+
           {clockedIn && (
             <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
               They are clocked in as a team member right now. That clock-in stays open until it is clocked out (or the 17:00 auto clock-out).

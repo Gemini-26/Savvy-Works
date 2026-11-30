@@ -6,7 +6,10 @@ import { getSettings } from '../../settings/settingsStore'
 // Rows per page come from Settings › General Settings › Lists & Tables.
 const pageSize = () => getSettings().lists.pageSize
 
-export async function callCreateUser({ email, password, full_name, role, phone, color }) {
+// `former_team_member_id` + `vault_password` are only sent by "Make user":
+// the server then links the profile to the team member and saves the login in
+// the Credential Vault (the password only when vault_password is true).
+export async function callCreateUser({ email, password, full_name, role, phone, color, former_team_member_id, vault_password }) {
   const { data: { session } } = await supabase.auth.getSession()
   const token = session?.access_token
   if (!token) throw new Error('Not logged in')
@@ -20,7 +23,7 @@ export async function callCreateUser({ email, password, full_name, role, phone, 
         'Authorization': `Bearer ${token}`,
         'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
       },
-      body: JSON.stringify({ email, password, full_name, role, phone, color }),
+      body: JSON.stringify({ email, password, full_name, role, phone, color, former_team_member_id, vault_password }),
     }
   )
   let json = {}
