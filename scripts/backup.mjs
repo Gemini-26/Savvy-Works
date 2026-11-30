@@ -87,6 +87,15 @@ function supabase(args, opts = {}) {
   return execSync(['supabase', ...args].join(' '), { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, timeout: 180000, ...opts })
 }
 
+// The CLI can print notices (e.g. "A new version is available") before or after
+// its JSON, especially when run from Task Scheduler. Keep only the JSON.
+function jsonFrom(out) {
+  const starts = [out.indexOf('['), out.indexOf('{')].filter(i => i !== -1)
+  const start = Math.min(...starts)
+  const end = Math.max(out.lastIndexOf(']'), out.lastIndexOf('}'))
+  return JSON.parse(out.slice(start, end + 1))
+}
+
 // ---------- 1. database ----------
 // Uses exactly the scripts Supabase's own `supabase db dump` would run (we get
 // them with --dry-run, which also hands out a short-lived login), and runs them
@@ -100,6 +109,18 @@ function dumpDatabase(pgBin, bash) {
     ['data.sql', ['--data-only', '--use-copy']],
   ]
   for (const [file, flags] of parts) {
+    // One retry: the database connection through the pooler occasionally drops.
+    try {
+      dumpPart(dbDir, file, flags, pgBin, bash)
+    } catch (e) {
+      log(`  ${file}: first try failed (${e.message.split('\n')[0]}), retrying once`)
+      dumpPart(dbDir, file, flags, pgBin, bash)
+    }
+  }
+}
+
+function dumpPart(dbDir, file, flags, pgBin, bash) {
+  {
     const script = supabase(['db', 'dump', '--linked', '--dry-run', ...flags])
     const start = script.indexOf('#!/usr/bin/env bash')
     if (start === -1) throw new Error(`Supabase CLI did not return a dump script for ${file}`)
@@ -115,7 +136,14 @@ function dumpDatabase(pgBin, bash) {
       maxBuffer: 64 * 1024 * 1024,
       timeout: 15 * 60 * 1000,
     })
-    if (r.status !== 0) throw new Error(`Dumping ${file} failed: ${(r.stderr || '').replace(/PGPASSWORD=\S+/g, 'PGPASSWORD=***').trim().slice(0, 800)}`)
+    if (r.status !== 0) {
+      // pg_dump always warns about circular foreign keys on a data-only dump (normal
+      // here: the restore turns triggers off). Show only the lines that are not that.
+      const why = (r.stderr || '').split(/\r?\n/)
+        .filter(l => l.trim() && !/^pg_dump: (warning|detail|hint):/.test(l))
+        .join('\n').replace(/PGPASSWORD=\S+/g, 'PGPASSWORD=***').slice(-800)
+      throw new Error(`Dumping ${file} failed (exit ${r.status ?? r.signal ?? r.error?.message}): ${why || 'no error text'}`)
+    }
     const size = statSync(out).size
     if (file !== 'roles.sql' && size < 10000) throw new Error(`${file} is suspiciously small (${size} bytes)`)
     log(`  database/${file}  ${(size / 1024 / 1024).toFixed(1)} MB`)
@@ -126,12 +154,16 @@ function dumpDatabase(pgBin, bash) {
 function listStorageObjects() {
   const out = supabase(['db', 'query', '--linked', '-o', 'json',
     `"select bucket_id, name, coalesce((metadata->>'size')::bigint, -1) as size, updated_at from storage.objects where name not like '%.emptyFolderPlaceholder' order by bucket_id, name"`])
-  return JSON.parse(out.slice(out.indexOf('{'))).rows
+  // Outside an AI agent the CLI prints a plain array; inside one it wraps it as { rows }.
+  const parsed = jsonFrom(out)
+  const rows = Array.isArray(parsed) ? parsed : parsed.rows
+  if (!Array.isArray(rows)) throw new Error('Unexpected file list from the Supabase CLI')
+  return rows
 }
 
 function serviceKey() {
   const out = supabase(['projects', 'api-keys', '--project-ref', PROJECT_REF, '-o', 'json'])
-  const keys = JSON.parse(out.slice(out.indexOf('[')))
+  const keys = jsonFrom(out)
   const k = keys.find(k => k.name === 'service_role') || keys.find(k => k.type === 'secret')
   if (!k?.api_key) throw new Error('Could not get the storage key from the Supabase CLI')
   return k.api_key

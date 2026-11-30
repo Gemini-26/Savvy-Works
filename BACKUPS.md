@@ -5,8 +5,25 @@ makes our own copy, off Supabase.
 
 ## Taking a backup
 
+**Automatic:** Windows Task Scheduler runs it every **Friday at 13:00** (task
+"Savvy Works weekly backup", set up 2026-11-30). If the PC is off then, it runs
+as soon as the PC is next on with internet. It needs the user to be signed in to
+Windows, the Supabase CLI to stay logged in, and OneDrive to keep syncing. Check
+`backup-log.txt` now and then for `Backup finished OK.`
+
+**By hand** (always before a risky change):
+
 ```powershell
 node scripts/backup.mjs
+```
+
+Run the weekly one now / turn it off:
+
+```powershell
+Start-ScheduledTask -TaskName "Savvy Works weekly backup"
+```
+```powershell
+Unregister-ScheduledTask -TaskName "Savvy Works weekly backup" -Confirm:$false
 ```
 
 It only reads from Supabase. Each run saves to
@@ -22,9 +39,6 @@ It only reads from Supabase. Each run saves to
 
 The last 12 database backups are kept. Files in `files\` are never deleted.
 OneDrive also keeps its own version history of everything in the folder.
-
-**Always run it before a risky change to the live database** (a migration,
-a bulk update, a cleanup script).
 
 Needs: Supabase CLI logged in + linked, Git Bash, and PostgreSQL 17 tools: the
 official `postgresql-17.x-windows-x64-binaries.zip` from get.enterprisedb.com
