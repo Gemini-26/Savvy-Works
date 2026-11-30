@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Clock, X, MapPin, MapPinOff, UserPlus, Truck, Users } from 'lucide-react'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useLocationTracking } from '../../hooks/useLocationTracking'
-import { fetchActiveShift, clockInForWork, clockOutForWork, onWorkShiftChange } from '../services/workShiftService'
+import { fetchActiveShift, clockInForWork, clockOutForWork, onWorkShiftChange, fetchClockedInUsers } from '../services/workShiftService'
 import { fetchOpenTeamShifts, clockInTeamMembers, clockOutTeamMember, onTeamShiftChange } from '../services/teamShiftService'
 import { useFaceCheck } from '../hooks/useFaceCheck'
 import { fetchFaceEnrolment } from '../services/faceService'
@@ -11,6 +11,8 @@ import { preloadFaceEngine } from '../utils/faceEngine'
 import SelectTeamModal from '../../modules/technician/components/SelectTeamModal'
 import JobSitePicker from './JobSitePicker'
 import { useFloatingBubble } from '../hooks/useFloatingBubble'
+import ClockedInColumns from './ClockedInColumns'
+import { useSettings } from '../../modules/settings/settingsStore'
 
 function formatElapsed(ms) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -21,21 +23,12 @@ function formatElapsed(ms) {
   return `${pad(h)}:${pad(m)}:${pad(s)}`
 }
 
-// "1h 05m" — for the team list, where ticking seconds would only be noise.
-function formatSince(ms) {
-  const totalMinutes = Math.max(0, Math.floor(ms / 60000))
-  const h = Math.floor(totalMinutes / 60)
-  const m = totalMinutes % 60
-  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`
-}
-
-const formatClockTime = value => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 export default function ClockBubble() {
   const { profile, isAdmin } = useCurrentUser()
   const [shift, setShift] = useState(null)
   const [loaded, setLoaded] = useState(false)
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(() => Date.now())
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -49,7 +42,14 @@ export default function ClockBubble() {
   const [teamError, setTeamError] = useState(null)
   const [teamNote, setTeamNote] = useState(null)         // { tone: 'green' | 'amber', text }
   const [outBusyId, setOutBusyId] = useState(null)
-  const bubble = useFloatingBubble()
+  const {
+    attachButton, style: bubbleStyle, placement, moved: bubbleMoved, dragging,
+    resetPosition, consumeDragClick, handlers: dragHandlers,
+  } = useFloatingBubble({ panelWidth: 460 })
+  const techView = useSettings().technicianApp
+  // Everyone clocked in on their own login (team leaders, and users who used
+  // to be team members), company-wide.
+  const [openUserShifts, setOpenUserShifts] = useState([])
 
   useEffect(() => {
     if (!profile?.id) return
@@ -70,6 +70,17 @@ export default function ClockBubble() {
     return onTeamShiftChange(refresh)
   }, [profile?.id])
 
+  // Other people clock themselves in on their own phones, which this one
+  // hears nothing about — so look again every minute, and on our own changes.
+  useEffect(() => {
+    if (!profile?.id) return
+    const refresh = () => fetchClockedInUsers().then(setOpenUserShifts).catch(() => {})
+    refresh()
+    const timer = setInterval(refresh, 60_000)
+    const off = onWorkShiftChange(refresh)
+    return () => { clearInterval(timer); off() }
+  }, [profile?.id])
+
   // The database can close a clock behind the app's back (the automatic 17:00
   // clock-out, an admin closing a shift) and a phone that was asleep misses the
   // live signal — so look again whenever the app comes back to the front.
@@ -79,6 +90,7 @@ export default function ClockBubble() {
       if (document.hidden) return
       fetchActiveShift(profile.id).then(setShift).catch(() => {})
       fetchOpenTeamShifts().then(setOpenTeamShifts).catch(() => {})
+      fetchClockedInUsers().then(setOpenUserShifts).catch(() => {})
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
@@ -89,13 +101,45 @@ export default function ClockBubble() {
   useEffect(() => {
     if (!open || !profile?.id) return
     fetchOpenTeamShifts().then(setOpenTeamShifts).catch(() => {})
+    fetchClockedInUsers().then(setOpenUserShifts).catch(() => {})
   }, [open, profile?.id])
 
-  // Admins see every team member who is clocked in. A technician only sees the
-  // ones they clocked in themselves — not another technician's people.
-  const teamShifts = isAdmin ? openTeamShifts : openTeamShifts.filter(t => t.clocked_in_by === profile?.id)
+  // Who this person sees as clocked in. Admins see everyone; what a technician
+  // sees is set in General Settings › Technician App (default: everyone).
+  const seeAllLeaders = isAdmin || techView.clockLeaders !== 'own'
+  const seeAllAssistants = isAdmin || techView.clockAssistants !== 'own'
 
-  const ticking = !!shift || teamShifts.length > 0
+  // Team members (no login), clocked in by a technician.
+  const teamShifts = seeAllAssistants ? openTeamShifts : openTeamShifts.filter(t => t.clocked_in_by === profile?.id)
+
+  const roleLabel = r => (r === 'admin' ? 'Admin' : r === 'viewer' ? 'Office' : 'Technician')
+  const leaders = []
+  const assistants = []
+  for (const w of openUserShifts) {
+    const p = w.profiles
+    if (!p) continue
+    const isMe = p.id === profile?.id
+    const person = { key: `u-${w.id}`, name: p.full_name || 'User', clockIn: w.clock_in, isMe }
+    if (p.former_team_member_id) {
+      if (seeAllAssistants || isMe) assistants.push({ ...person, sub: p.former_team_member?.role_title || 'Assistant' })
+    } else if (seeAllLeaders || isMe) {
+      leaders.push({ ...person, sub: roleLabel(p.role) })
+    }
+  }
+  for (const t of teamShifts) {
+    assistants.push({
+      key: `t-${t.id}`,
+      name: t.team_members?.full_name || 'Team member',
+      sub: t.team_members?.role_title || (t.team_members?.is_casual ? 'Casual' : 'Team member'),
+      clockIn: t.clock_in,
+      place: (t.mode === 'drop_off' || t.site_label) ? `${t.mode === 'drop_off' ? 'Drop-off' : 'Job'}${t.site_label ? `: ${t.site_label}` : ''}` : null,
+      teamShift: t,
+    })
+  }
+  assistants.sort((a, b) => new Date(a.clockIn) - new Date(b.clockIn))
+  const clockedInCount = leaders.length + assistants.length
+
+  const ticking = !!shift || clockedInCount > 0
   useEffect(() => {
     if (!ticking) return
     const id = setInterval(() => setNow(Date.now()), 1000)
@@ -206,21 +250,21 @@ export default function ClockBubble() {
   }
 
   const elapsed = shift ? formatElapsed(now - new Date(shift.clock_in).getTime()) : null
-  // In the picker: the people this person can see are greyed out as clocked in;
-  // everyone else who is clocked in (another technician's) is left out of the
-  // list entirely, so a technician never sees them anywhere on the bubble.
+  // In the picker: the people this person can see are greyed out as clocked in.
+  // With "Ones they clocked in" (General Settings), another technician's
+  // clocked-in people are left out of the picker too, so they stay unseen.
   const clockedInTeamIds = new Set(teamShifts.map(t => t.team_member_id))
   const hiddenTeamIds = new Set(
     openTeamShifts.map(t => t.team_member_id).filter(id => !clockedInTeamIds.has(id)),
   )
 
   return (
-    <div className="fixed z-[9997] select-none" style={bubble.style}>
+    <div className="fixed z-[9997] select-none" style={bubbleStyle}>
       <div className="relative">
       {open && (
         <div
-          className={`absolute ${bubble.placement.above ? 'bottom-full mb-2' : 'top-full mt-2'} ${bubble.placement.alignLeft ? 'left-0' : 'right-0'} w-64 bg-white border border-gray-200 rounded-xl shadow-xl p-4 overflow-y-auto`}
-          style={{ maxHeight: bubble.placement.maxHeight }}
+          className={`absolute ${placement.above ? 'bottom-full mb-2' : 'top-full mt-2'} bg-white border border-gray-200 rounded-xl shadow-xl p-4 overflow-y-auto`}
+          style={{ left: placement.offsetX, width: placement.width, maxHeight: placement.maxHeight }}
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-gray-900 uppercase tracking-wide">Work Shift</span>
@@ -319,40 +363,25 @@ export default function ClockBubble() {
               <p className={`text-[11px] ${teamNote.tone === 'green' ? 'text-emerald-700' : 'text-amber-700'}`}>{teamNote.text}</p>
             )}
 
-            {teamShifts.length > 0 && (
-              <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                <p className="text-[11px] font-semibold text-gray-500">Clocked in ({teamShifts.length})</p>
-                {teamShifts.map(t => (
-                  <div key={t.id} className="flex items-center gap-2 rounded-lg border border-gray-200 px-2 py-1.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-gray-900 truncate">{t.team_members?.full_name || 'Team member'}</p>
-                      <p className="text-[10px] text-gray-500">
-                        In {formatClockTime(t.clock_in)} · {formatSince(now - new Date(t.clock_in).getTime())}
-                      </p>
-                      {(t.mode === 'drop_off' || t.site_label) && (
-                        <p className="text-[10px] text-gray-500 leading-tight break-words">
-                          {t.mode === 'drop_off' ? 'Drop-off' : 'Job'}{t.site_label ? `: ${t.site_label}` : ''}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={outBusyId === t.id}
-                      onClick={() => handleTeamClockOut(t)}
-                      className="text-[11px] font-semibold text-red-600 shrink-0 disabled:opacity-50"
-                    >
-                      {outBusyId === t.id ? '…' : 'Clock out'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+          </div>
+
+          <div className="mt-3 pt-3 border-t border-gray-100">
+            <span className="block text-xs font-bold text-gray-900 uppercase tracking-wide mb-2">
+              Clocked in now ({clockedInCount})
+            </span>
+            <ClockedInColumns
+              leaders={leaders}
+              assistants={assistants}
+              now={now}
+              onClockOut={handleTeamClockOut}
+              outBusyId={outBusyId}
+            />
           </div>
 
           <p className="mt-3 pt-2 border-t border-gray-100 text-[10px] text-gray-400 leading-snug">
             In the way? Drag the clock button anywhere on the screen.
-            {bubble.moved && (
-              <button type="button" onClick={bubble.resetPosition} className="ml-1 text-blue-600 font-semibold">
+            {bubbleMoved && (
+              <button type="button" onClick={resetPosition} className="ml-1 text-blue-600 font-semibold">
                 Put it back
               </button>
             )}
@@ -361,23 +390,23 @@ export default function ClockBubble() {
       )}
 
       <button
-        ref={bubble.buttonRef}
-        {...bubble.handlers}
-        onClick={() => { if (!bubble.consumeDragClick()) setOpen(o => !o) }}
+        ref={attachButton}
+        {...dragHandlers}
+        onClick={() => { if (!consumeDragClick()) setOpen(o => !o) }}
         style={{ touchAction: 'none' }}
         title="Tap to open · drag to move"
         className={`flex items-center gap-2 rounded-full shadow-lg px-3 py-2.5 font-mono text-sm font-semibold transition-colors
-          ${bubble.dragging ? 'cursor-grabbing ring-2 ring-blue-400 scale-105' : 'cursor-grab'}
+          ${dragging ? 'cursor-grabbing ring-2 ring-blue-400 scale-105' : 'cursor-grab'}
           ${shift ? 'bg-emerald-600 text-white' : 'bg-white text-gray-600 border border-gray-200'}`}
       >
         <Clock size={16} className={shift ? 'animate-pulse' : ''} />
         {shift ? elapsed : 'Clock In'}
-        {teamShifts.length > 0 && (
+        {clockedInCount > 0 && (
           <span
             className={`flex items-center gap-1 text-xs ${shift ? 'text-emerald-100' : 'text-blue-600'}`}
-            title={`${teamShifts.length} team member${teamShifts.length === 1 ? '' : 's'} clocked in`}
+            title={`${clockedInCount} ${clockedInCount === 1 ? 'person' : 'people'} clocked in`}
           >
-            <Users size={13} />{teamShifts.length}
+            <Users size={13} />{clockedInCount}
           </span>
         )}
       </button>

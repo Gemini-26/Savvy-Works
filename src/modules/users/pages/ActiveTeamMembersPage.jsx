@@ -4,7 +4,7 @@ import { Users, Phone } from 'lucide-react'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
 import EmptyState from '../../../shared/components/EmptyState'
-import { fetchTeamMembers, createTeamMember, updateTeamMember, setTeamMemberActive } from '../services/teamMembersService'
+import { fetchTeamMembers, createTeamMember, updateTeamMember, setTeamMemberActive, fetchConvertedTeamMemberIds } from '../services/teamMembersService'
 import { fetchOpenTeamShifts, onTeamShiftChange } from '../../../shared/services/teamShiftService'
 import { formatTime } from '../../../shared/utils/formatDate'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
@@ -24,6 +24,7 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
   const [editingId, setEditingId] = useState(null)
   const [editForm, setEditForm] = useState({ full_name: '', phone: '', role_title: '' })
   const [converting, setConverting] = useState(null)
+  const [convertedIds, setConvertedIds] = useState(new Set())
 
   async function load() {
     setLoading(true)
@@ -39,6 +40,7 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
   }
 
   useEffect(() => { load() }, [activeOnly])
+  useEffect(() => { fetchConvertedTeamMemberIds().then(setConvertedIds).catch(() => {}) }, [activeOnly])
 
   // Who is clocked in right now (member id -> their open clock-in).
   const [clockedIn, setClockedIn] = useState({})
@@ -223,6 +225,7 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
                         </div>
                         <span className="font-medium text-gray-900 group-hover:text-blue-600">{m.full_name}</span>
                         {m.is_casual && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Casual</span>}
+                        {convertedIds.has(m.id) && <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Now a user</span>}
                       </button>
                     </td>
                     <td className="px-5 py-3 text-gray-600">{m.role_title || '—'}</td>

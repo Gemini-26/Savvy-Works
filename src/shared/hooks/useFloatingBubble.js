@@ -51,39 +51,50 @@ function defaultPos() {
 
 const clamp = (v, min, max) => Math.min(Math.max(v, min), Math.max(min, max))
 
-export function useFloatingBubble() {
-  const buttonRef = useRef(null)
+// panelWidth: the pop-up's widest size in px (it shrinks to fit narrow screens).
+export function useFloatingBubble({ panelWidth = 256 } = {}) {
+  // Callback ref: the button element lives in state so the layout maths can
+  // re-run once it exists, without reading a ref while rendering.
+  const [buttonEl, setButtonEl] = useState(null)
   const [saved, setSaved] = useState(readSaved)
   const [fallback, setFallback] = useState(defaultPos)
   const [dragPos, setDragPos] = useState(null)
   const [lift, setLift] = useState(0)
-  const [placement, setPlacement] = useState({ above: true, alignLeft: false, maxHeight: 480 })
+  const [placement, setPlacement] = useState({ above: true, offsetX: 0, width: panelWidth, maxHeight: 480 })
+  // How far the button may go: measured from the screen in recompute(), so
+  // rendering never has to touch the DOM.
+  const [bounds, setBounds] = useState(null)
   const drag = useRef(null)
   const suppressClickUntil = useRef(0)
 
   const base = dragPos || saved || fallback
 
   // Keep the button on screen.
-  const fit = useCallback((p) => {
-    const el = buttonRef.current
-    const w = el?.offsetWidth || 120
-    const h = el?.offsetHeight || 40
+  const measureBounds = useCallback(() => {
+    const w = buttonEl?.offsetWidth || 120
+    const h = buttonEl?.offsetHeight || 40
     return {
-      right: clamp(p.right, EDGE, window.innerWidth - w - EDGE),
-      bottom: clamp(p.bottom, EDGE + safeBottom(), window.innerHeight - h - EDGE),
+      maxRight: window.innerWidth - w - EDGE,
+      minBottom: EDGE + safeBottom(),
+      maxBottom: window.innerHeight - h - EDGE,
     }
-  }, [])
+  }, [buttonEl])
+  const fitTo = (p, b) => (b
+    ? { right: clamp(p.right, EDGE, b.maxRight), bottom: clamp(p.bottom, b.minBottom, b.maxBottom) }
+    : p)
 
   // Work out how far to lift the button off any keep-clear bar, and where its
   // pop-up has room. Cheap enough to run on every scroll frame.
   const recompute = useCallback(() => {
-    const el = buttonRef.current
+    const el = buttonEl
     if (!el) return
     const vw = window.innerWidth
     const vh = window.innerHeight
     const w = el.offsetWidth
     const h = el.offsetHeight
-    const p = fit(base)
+    const b = measureBounds()
+    setBounds(prev => (prev && prev.maxRight === b.maxRight && prev.minBottom === b.minBottom && prev.maxBottom === b.maxBottom ? prev : b))
+    const p = fitTo(base, b)
     const rect = { left: vw - p.right - w, right: vw - p.right, bottom: vh - p.bottom, top: vh - p.bottom - h }
 
     let nextLift = 0
@@ -103,14 +114,24 @@ export function useFloatingBubble() {
     const spaceAbove = top - EDGE
     const spaceBelow = vh - (rect.bottom - nextLift) - EDGE - safeBottom()
     const above = spaceAbove >= 320 || spaceAbove >= spaceBelow
+    // Line the pop-up up with the button's nearer screen edge, then nudge it
+    // so it never runs off either side.
+    const width = Math.min(panelWidth, vw - EDGE * 2)
+    const alignLeft = rect.left + w / 2 < vw / 2
+    const wanted = alignLeft ? rect.left : rect.right - width
+    const left = clamp(wanted, EDGE, vw - EDGE - width)
     const next = {
       above,
-      alignLeft: rect.left + w / 2 < vw / 2,
+      offsetX: Math.round(left - rect.left),   // relative to the button's left edge
+      width,
       maxHeight: Math.max(160, Math.min(vh * 0.75, (above ? spaceAbove : spaceBelow) - EDGE)),
     }
-    setPlacement(prev => (prev.above === next.above && prev.alignLeft === next.alignLeft && Math.abs(prev.maxHeight - next.maxHeight) < 1 ? prev : next))
-  }, [base, fit])
+    setPlacement(prev => (prev.above === next.above && prev.offsetX === next.offsetX && prev.width === next.width && Math.abs(prev.maxHeight - next.maxHeight) < 1 ? prev : next))
+  }, [base, buttonEl, measureBounds, panelWidth])
 
+  // Measuring the screen and storing the result is what a layout effect is
+  // for; recompute() only sets state when a value actually changed.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useLayoutEffect(() => { recompute() }, [recompute])
 
   useEffect(() => {
@@ -148,7 +169,7 @@ export function useFloatingBubble() {
 
   function onPointerDown(e) {
     if (e.button !== undefined && e.button !== 0) return
-    const start = fit(base)
+    const start = fitTo(base, measureBounds())
     // Start the drag from where the button is drawn (including any lift).
     drag.current = { x: e.clientX, y: e.clientY, right: start.right, bottom: start.bottom + lift, moved: false, id: e.pointerId }
   }
@@ -163,7 +184,7 @@ export function useFloatingBubble() {
       d.moved = true
       try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
     }
-    d.last = fit({ right: d.right - dx, bottom: d.bottom - dy })
+    d.last = fitTo({ right: d.right - dx, bottom: d.bottom - dy }, measureBounds())
     setDragPos(d.last)
   }
 
@@ -192,9 +213,9 @@ export function useFloatingBubble() {
     setSaved(null)
   }
 
-  const shown = fit(base)
+  const shown = fitTo(base, bounds)
   return {
-    buttonRef,
+    attachButton: setButtonEl,
     style: { right: shown.right, bottom: shown.bottom + (dragPos ? 0 : lift) },
     placement,
     moved: !!saved,

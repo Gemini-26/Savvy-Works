@@ -303,6 +303,21 @@ export const SECTIONS = [
           { key: 'technicianApp.showTools',    label: 'My Tools tab', type: 'toggle' },
         ],
       },
+      {
+        title: 'Clock button — who is clocked in',
+        fields: [
+          {
+            key: 'technicianApp.clockLeaders', label: 'Team Leaders a technician sees', type: 'select',
+            options: [['all', 'Everyone'], ['own', 'Only themselves']],
+            help: 'Team Leaders are users who were never team members. Admins always see everyone.',
+          },
+          {
+            key: 'technicianApp.clockAssistants', label: 'Assistants a technician sees', type: 'select',
+            options: [['all', 'Everyone'], ['own', 'Ones they clocked in']],
+            help: 'Assistants / Labourers / Painters / Tilers: team members, and users who used to be team members. "Ones they clocked in" hides people other technicians clocked in.',
+          },
+        ],
+      },
     ],
   },
   {

@@ -140,6 +140,10 @@ export const DEFAULT_SETTINGS = {
   technicianApp: {
     showSchedule: true,
     showTools: true,
+    // Who a technician sees in the clocked-in list on the floating clock
+    // button (admins always see everyone). 'all' or 'own'.
+    clockLeaders: 'all',     // Team Leaders: everyone, or only themselves
+    clockAssistants: 'all',  // Assistants: everyone, or only the ones they clocked in
   },
 }
 

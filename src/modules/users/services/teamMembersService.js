@@ -258,9 +258,47 @@ export async function convertTeamMemberToUser(member, { email, phone, role, pass
   try {
     await setTeamMemberActive(member.id, false)
   } catch (err) {
-    throw new Error(`${member.full_name} is now a user, but their team member record could not be deactivated (${err.message}). Deactivate it by hand.`)
+    throw new Error(`${member.full_name} is now a user, but their team member record could not be deactivated (${err.message}). Deactivate it by hand.`, { cause: err })
   }
 
   const { data } = await supabase.from('profiles').select('id').eq('auth_user_id', authUserId).maybeSingle()
+
+  // Remember which team member they were, so their On-Site Log follows them to
+  // their user page and the clock button lists them as an assistant. Best
+  // effort: the user is already made, and older databases lack the column.
+  if (data?.id) {
+    await supabase.from('profiles').update({ former_team_member_id: member.id }).eq('id', data.id)
+  }
   return { profileId: data?.id ?? null }
+}
+
+// "Column doesn't exist" — the former_team_member_id migration
+// (20261130090000) isn't applied yet. Callers then behave as before.
+const isMissingColumn = err => err?.code === '42703' || /former_team_member_id/.test(err?.message || '')
+
+// The user a team member was turned into, if any.
+export async function fetchConvertedProfile(teamMemberId) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, role, is_active')
+    .eq('former_team_member_id', teamMemberId)
+    .maybeSingle()
+  if (error) {
+    if (isMissingColumn(error)) return null
+    throw error
+  }
+  return data
+}
+
+// Team member ids that have become users (for "Now a user" badges).
+export async function fetchConvertedTeamMemberIds() {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('former_team_member_id')
+    .not('former_team_member_id', 'is', null)
+  if (error) {
+    if (isMissingColumn(error)) return new Set()
+    throw error
+  }
+  return new Set((data || []).map(r => r.former_team_member_id))
 }

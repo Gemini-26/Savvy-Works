@@ -138,3 +138,26 @@ export async function fetchShiftHistoryForCompany(limit = 100, { from, to } = {}
   if (error) throw error
   return data || []
 }
+
+// Everyone clocked in on their own login right now, oldest first, with what
+// the clock button needs to sort them: a user who used to be a team member
+// (former_team_member_id) is an assistant, listed with their old job title;
+// everyone else is a team leader. Falls back to "all team leaders" while the
+// former_team_member_id migration (20261130090000) isn't applied.
+export async function fetchClockedInUsers() {
+  const base = 'id, technician_id, clock_in'
+  let { data, error } = await supabase
+    .from('work_shifts')
+    .select(`${base}, profiles:technician_id (id, full_name, role, former_team_member_id, former_team_member:former_team_member_id (role_title))`)
+    .is('clock_out', null)
+    .order('clock_in', { ascending: true })
+  if (error && (error.code === '42703' || error.code === 'PGRST200' || /former_team_member/.test(error.message || ''))) {
+    ({ data, error } = await supabase
+      .from('work_shifts')
+      .select(`${base}, profiles:technician_id (id, full_name, role)`)
+      .is('clock_out', null)
+      .order('clock_in', { ascending: true }))
+  }
+  if (error) throw error
+  return data || []
+}

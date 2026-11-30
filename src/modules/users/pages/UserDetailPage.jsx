@@ -5,6 +5,9 @@ import { fetchProfile, updateProfile, callChangePassword, fetchPendingPasswordRe
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import Avatar from '../../../shared/components/Avatar'
 import AvatarUploader from '../../../shared/components/AvatarUploader'
+import { History } from 'lucide-react'
+import TeamMemberLogSections from '../components/TeamMemberLogSections'
+import { fetchTeamMember } from '../services/teamMembersService'
 
 const ROLES  = ['technician', 'admin', 'viewer']
 const COLORS = [
@@ -62,6 +65,15 @@ export default function UserDetailPage() {
     if (!isAdmin) return
     fetchPendingPasswordRequest(id).then(setPendingRequest).catch(() => {})
   }, [id, isAdmin])
+
+  // Made a user from a team member: their old On-Site Log comes with them.
+  const formerTeamMemberId = form?.former_team_member_id
+  const [fetchedTeamMember, setFetchedTeamMember] = useState(null)
+  useEffect(() => {
+    if (!formerTeamMemberId) return
+    fetchTeamMember(formerTeamMemberId).then(setFetchedTeamMember).catch(() => {})
+  }, [formerTeamMemberId])
+  const formerTeamMember = fetchedTeamMember?.id === formerTeamMemberId ? fetchedTeamMember : null
 
   async function handleChangePassword(e) {
     e.preventDefault()
@@ -305,6 +317,25 @@ export default function UserDetailPage() {
 
         </div>
       </form>
+
+      {formerTeamMember && (
+        <section className="mt-8">
+          <div className="flex items-center justify-between gap-2 mb-1 max-w-2xl">
+            <h2 className="flex items-center gap-2 text-base font-bold text-gray-900">
+              <History size={18} /> On-Site Log from their team member days
+            </h2>
+            <button type="button" onClick={() => navigate(`/users/team/${formerTeamMember.id}`)}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700">
+              Team member record →
+            </button>
+          </div>
+          <p className="text-xs text-gray-500 mb-4 max-w-2xl">
+            {form.full_name} was a team member{formerTeamMember.role_title ? ` (${formerTeamMember.role_title})` : ''} before becoming a user.
+            These are the clock-ins and on-site hours technicians logged for them then. New clock-ins are on their own login from now on.
+          </p>
+          <TeamMemberLogSections member={formerTeamMember} />
+        </section>
+      )}
 
       {/* Deactivate / reactivate confirmation */}
       {confirmStatus && (
