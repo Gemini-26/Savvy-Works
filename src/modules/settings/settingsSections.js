@@ -318,6 +318,13 @@ export const SECTIONS = [
           },
         ],
       },
+      {
+        title: 'Clock-in notice',
+        fields: [
+          { key: 'technicianApp.clockNoticeOn', label: 'Show the notice', type: 'toggle', help: 'A big red-and-black pop-up before every clock-in from the clock button (own clock-in and team member clock-ins). People tap "I understand" to carry on.' },
+          { key: 'technicianApp.clockNotice', label: 'Notice text', type: 'textarea', rows: 6 },
+        ],
+      },
     ],
   },
   {

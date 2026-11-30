@@ -12,6 +12,7 @@ import SelectTeamModal from '../../modules/technician/components/SelectTeamModal
 import JobSitePicker from './JobSitePicker'
 import { useFloatingBubble } from '../hooks/useFloatingBubble'
 import ClockedInColumns from './ClockedInColumns'
+import ClockInNotice from './ClockInNotice'
 import { useSettings } from '../../modules/settings/settingsStore'
 
 function formatElapsed(ms) {
@@ -47,6 +48,14 @@ export default function ClockBubble() {
     resetPosition, consumeDragClick, handlers: dragHandlers,
   } = useFloatingBubble({ panelWidth: 460 })
   const techView = useSettings().technicianApp
+  // The clock-in notice (General Settings › Technician App): shown before
+  // every clock-in from this button; the clock-in only goes ahead after
+  // "I understand". Holds the action waiting on that answer.
+  const [noticeFor, setNoticeFor] = useState(null)
+  const withNotice = action => {
+    if (techView.clockNoticeOn && techView.clockNotice?.trim()) setNoticeFor(() => action)
+    else action()
+  }
   // Everyone clocked in on their own login (team leaders, and users who used
   // to be team members), company-wide.
   const [openUserShifts, setOpenUserShifts] = useState([])
@@ -332,7 +341,7 @@ export default function ClockBubble() {
               <p className="text-xs text-gray-500 mb-3">Not clocked in.</p>
               <button
                 disabled={busy}
-                onClick={handleClockIn}
+                onClick={() => withNotice(handleClockIn)}
                 className="w-full bg-blue-600 text-white text-sm font-semibold py-2 rounded-lg disabled:opacity-50"
               >
                 Clock In
@@ -346,14 +355,14 @@ export default function ClockBubble() {
             <span className="block text-xs font-bold text-gray-900 uppercase tracking-wide">Team</span>
             <button
               type="button"
-              onClick={() => openTeamModal('with')}
+              onClick={() => withNotice(() => openTeamModal('with'))}
               className="w-full flex items-center justify-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-lg"
             >
               <UserPlus size={14} /> Clock-in Team member
             </button>
             <button
               type="button"
-              onClick={() => openTeamModal('dropoff')}
+              onClick={() => withNotice(() => openTeamModal('dropoff'))}
               className="w-full flex items-center justify-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-lg"
             >
               <Truck size={14} /> Drop-off and clock-in Team member
@@ -442,6 +451,13 @@ export default function ClockBubble() {
         </SelectTeamModal>
       )}
       {faceDialog}
+      {noticeFor && (
+        <ClockInNotice
+          text={techView.clockNotice}
+          onCancel={() => setNoticeFor(null)}
+          onContinue={() => { const action = noticeFor; setNoticeFor(null); action() }}
+        />
+      )}
     </div>
   )
 }

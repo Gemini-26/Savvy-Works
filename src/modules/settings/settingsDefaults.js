@@ -144,6 +144,9 @@ export const DEFAULT_SETTINGS = {
     // button (admins always see everyone). 'all' or 'own'.
     clockLeaders: 'all',     // Team Leaders: everyone, or only themselves
     clockAssistants: 'all',  // Assistants: everyone, or only the ones they clocked in
+    // Red-and-black pop-up shown before every clock-in from the clock button.
+    clockNoticeOn: true,
+    clockNotice: "🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️\nPLEASE NOTE THAT EVERYONE NOW HAS THEIR OWN LOG-IN CREDENTIALS, PLEASE INFORM EACH ASSISTANT/LABOURER/PAINTER/PLUMBER/TILER TO CLOCK-IN ON THEIR OWN CELL PHONES or please allow them to use your phone to clock themselves in.\n🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️",
   },
 }
 
