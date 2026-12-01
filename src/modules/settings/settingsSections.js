@@ -319,7 +319,7 @@ export const SECTIONS = [
         ],
       },
       {
-        title: 'Clock button — what a technician can do to team members',
+        title: 'Clock button — what a technician can do to team members and other users',
         fields: [
           {
             key: 'technicianApp.teamClockInLeaders', label: 'Team Leaders can clock in team members', type: 'toggle',
@@ -337,6 +337,15 @@ export const SECTIONS = [
             key: 'technicianApp.teamClockOutFormer', label: 'Former team members can clock out', type: 'select',
             options: [['none', 'Nobody'], ['own', 'Only people they clocked in']],
             help: 'Former team members can never clock out someone another person clocked in. Admins can always clock anyone in or out. The database enforces these rules too.',
+          },
+          {
+            key: 'technicianApp.userClockInLeaders', label: 'Team Leaders can clock in other users', type: 'select',
+            options: [['all', 'Any active user (former team members too)'], ['former', 'Only former team members'], ['none', 'Nobody']],
+            help: 'Shows "Clock-in a user" to Team Leaders, for people who have their own login but are not clocking in on their own phone. Former team members can never clock in other users.',
+          },
+          {
+            key: 'technicianApp.userClockOutLeaders', label: 'Team Leaders can clock out other users', type: 'select',
+            options: [['all', 'Anyone'], ['own', 'Only users they clocked in'], ['none', 'Nobody']],
           },
         ],
       },

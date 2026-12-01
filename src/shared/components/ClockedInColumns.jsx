@@ -25,14 +25,14 @@ function Person({ p, now, onClockOut, outBusyId }) {
         In {formatClockTime(p.clockIn)} · {formatSince(now - new Date(p.clockIn).getTime())}
       </p>
       {p.place && <p className="text-[10px] text-gray-500 leading-tight break-words">{p.place}</p>}
-      {p.teamShift && p.canClockOut && onClockOut && (
+      {(p.teamShift || p.userShift) && p.canClockOut && onClockOut && (
         <button
           type="button"
-          disabled={outBusyId === p.teamShift.id}
-          onClick={() => onClockOut(p.teamShift)}
+          disabled={outBusyId === p.key}
+          onClick={() => onClockOut(p)}
           className="mt-1 text-[11px] font-semibold text-red-600 disabled:opacity-50"
         >
-          {outBusyId === p.teamShift.id ? 'Clocking out…' : 'Clock out'}
+          {outBusyId === p.key ? 'Clocking out…' : 'Clock out'}
         </button>
       )}
     </div>
@@ -59,7 +59,7 @@ function Column({ title, people, empty, now, onClockOut, outBusyId }) {
 export default function ClockedInColumns({ leaders, assistants, now, onClockOut, outBusyId }) {
   return (
     <div className="grid grid-cols-2 gap-2">
-      <Column title="Team Leaders" people={leaders} empty="Nobody yet." now={now} />
+      <Column title="Team Leaders" people={leaders} empty="Nobody yet." now={now} onClockOut={onClockOut} outBusyId={outBusyId} />
       <Column
         title="Assistants / Labourers / Painters / Tilers"
         people={assistants}

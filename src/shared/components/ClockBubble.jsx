@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, X, MapPin, MapPinOff, UserPlus, Truck, Users } from 'lucide-react'
+import { Clock, X, MapPin, MapPinOff, UserPlus, UserCheck, Truck, Users } from 'lucide-react'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useLocationTracking } from '../../hooks/useLocationTracking'
-import { fetchActiveShift, clockInForWork, clockOutForWork, onWorkShiftChange, fetchClockedInUsers } from '../services/workShiftService'
+import { fetchActiveShift, clockInForWork, clockOutForWork, onWorkShiftChange, fetchClockedInUsers, clockInUsersForWork, clockOutUserForWork } from '../services/workShiftService'
 import { fetchOpenTeamShifts, clockInTeamMembers, clockOutTeamMember, onTeamShiftChange } from '../services/teamShiftService'
 import { useFaceCheck } from '../hooks/useFaceCheck'
 import { fetchFaceEnrolment } from '../services/faceService'
@@ -14,7 +14,8 @@ import { useFloatingBubble } from '../hooks/useFloatingBubble'
 import ClockedInColumns from './ClockedInColumns'
 import ClockInNotice from './ClockInNotice'
 import { useSettings } from '../../modules/settings/settingsStore'
-import { teamClockRules, canClockOutTeamShift } from '../utils/teamClockRules'
+import { teamClockRules, canClockOutTeamShift, userClockRules, canClockOutUserShift } from '../utils/teamClockRules'
+import SelectUsersModal from './SelectUsersModal'
 
 function formatElapsed(ms) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000))
@@ -43,7 +44,10 @@ export default function ClockBubble() {
   const [teamBusy, setTeamBusy] = useState(false)
   const [teamError, setTeamError] = useState(null)
   const [teamNote, setTeamNote] = useState(null)         // { tone: 'green' | 'amber', text }
-  const [outBusyId, setOutBusyId] = useState(null)
+  const [outBusyId, setOutBusyId] = useState(null)       // key of the person being clocked out
+  const [userModal, setUserModal] = useState(false)      // "Clock-in a user" picker open
+  const [userBusy, setUserBusy] = useState(false)
+  const [userError, setUserError] = useState(null)
   const {
     attachButton, style: bubbleStyle, placement, moved: bubbleMoved, dragging,
     resetPosition, consumeDragClick, handlers: dragHandlers,
@@ -120,6 +124,8 @@ export default function ClockBubble() {
   const seeAllAssistants = isAdmin || techView.clockAssistants !== 'own'
   // What they may do to team members (General Settings › Technician App).
   const teamRules = teamClockRules(profile, isAdmin, techView)
+  // ...and to other users (people with a login) — Team Leaders only.
+  const userRules = userClockRules(profile, isAdmin, techView)
 
   // Team members (no login), clocked in by a technician.
   const teamShifts = seeAllAssistants ? openTeamShifts : openTeamShifts.filter(t => t.clocked_in_by === profile?.id)
@@ -131,7 +137,11 @@ export default function ClockBubble() {
     const p = w.profiles
     if (!p) continue
     const isMe = p.id === profile?.id
-    const person = { key: `u-${w.id}`, name: p.full_name || 'User', clockIn: w.clock_in, isMe }
+    const person = {
+      key: `u-${w.id}`, name: p.full_name || 'User', clockIn: w.clock_in, isMe,
+      userShift: w,
+      canClockOut: canClockOutUserShift(userRules, w, profile?.id),
+    }
     if (p.former_team_member_id) {
       if (seeAllAssistants || isMe) assistants.push({ ...person, sub: p.former_team_member?.role_title || 'Assistant' })
     } else if (seeAllLeaders || isMe) {
@@ -248,8 +258,49 @@ export default function ClockBubble() {
     }
   }
 
-  async function handleTeamClockOut(t) {
-    setOutBusyId(t.id)
+  async function handleUserClockIn(ids) {
+    setUserBusy(true)
+    setUserError(null)
+    try {
+      const { done, failed } = await clockInUsersForWork(ids)
+      if (done.length > 0) {
+        const who = `${done.length} user${done.length === 1 ? '' : 's'}`
+        setTeamNote(failed.length > 0
+          ? { tone: 'amber', text: `${who} clocked in. ${failed.length} could not be: ${failed[0].message}.` }
+          : { tone: 'green', text: `${who} clocked in.` })
+        setUserModal(false)
+      } else {
+        setUserError(failed[0]?.message || 'Could not clock them in.')
+      }
+      fetchClockedInUsers().then(setOpenUserShifts).catch(() => {})
+    } catch (err) {
+      setUserError(err.message || 'Could not clock them in.')
+    } finally {
+      setUserBusy(false)
+    }
+  }
+
+  async function handleUserClockOut(person) {
+    setOutBusyId(person.key)
+    setTeamNote(null)
+    try {
+      await clockOutUserForWork(person.userShift.id)
+      setTeamNote({ tone: 'green', text: `${person.name} clocked out.` })
+    } catch (err) {
+      setTeamNote({ tone: 'amber', text: err.message || 'Could not clock them out.' })
+    } finally {
+      fetchClockedInUsers().then(setOpenUserShifts).catch(() => {})
+      setOutBusyId(null)
+    }
+  }
+
+  function handlePersonClockOut(person) {
+    if (person.teamShift) handleTeamClockOut(person.teamShift, person.key)
+    else if (person.userShift) handleUserClockOut(person)
+  }
+
+  async function handleTeamClockOut(t, key) {
+    setOutBusyId(key)
     setTeamNote(null)
     try {
       await clockOutTeamMember(t.id)
@@ -355,7 +406,7 @@ export default function ClockBubble() {
 
           {/* Team members have no login, so the person holding the phone
               clocks them in and out. */}
-          {(teamRules.canClockIn || teamNote) && (
+          {(teamRules.canClockIn || userRules.clockIn !== 'none' || teamNote) && (
           <div className="mt-3 pt-3 border-t border-gray-100 space-y-2">
             <span className="block text-xs font-bold text-gray-900 uppercase tracking-wide">Team</span>
             {teamRules.canClockIn && (
@@ -376,6 +427,17 @@ export default function ClockBubble() {
                 </button>
               </>
             )}
+            {/* People with their own login who aren't clocking in on their
+                own phone — former team members too (General Settings). */}
+            {userRules.clockIn !== 'none' && (
+              <button
+                type="button"
+                onClick={() => withNotice(() => { setUserError(null); setTeamNote(null); setUserModal(true) })}
+                className="w-full flex items-center justify-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold py-2 rounded-lg"
+              >
+                <UserCheck size={14} /> Clock-in a user{userRules.clockIn === 'former' ? ' (former team member)' : ''}
+              </button>
+            )}
 
             {teamNote && (
               <p className={`text-[11px] ${teamNote.tone === 'green' ? 'text-emerald-700' : 'text-amber-700'}`}>{teamNote.text}</p>
@@ -392,7 +454,7 @@ export default function ClockBubble() {
               leaders={leaders}
               assistants={assistants}
               now={now}
-              onClockOut={handleTeamClockOut}
+              onClockOut={handlePersonClockOut}
               outBusyId={outBusyId}
             />
           </div>
@@ -459,6 +521,17 @@ export default function ClockBubble() {
             <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded">{teamError}</div>
           )}
         </SelectTeamModal>
+      )}
+      {userModal && (
+        <SelectUsersModal
+          profileId={profile.id}
+          rules={userRules}
+          disabledIds={new Set(openUserShifts.map(w => w.technician_id))}
+          busy={userBusy}
+          error={userError}
+          onConfirm={handleUserClockIn}
+          onClose={() => { if (!userBusy) setUserModal(false) }}
+        />
       )}
       {faceDialog}
       {noticeFor && (

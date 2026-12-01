@@ -153,6 +153,11 @@ export const DEFAULT_SETTINGS = {
     //   Users who used to be team members — never 'all':
     teamClockInFormer: true,
     teamClockOutFormer: 'none',  // 'own' | 'none'
+    // What a Team Leader may do to OTHER users (people with a login) on the
+    // clock button. Former team members never can. Keep in step with
+    // migration 20261201090000.
+    userClockInLeaders: 'all',   // 'all' (former team members too) | 'former' | 'none'
+    userClockOutLeaders: 'own',  // 'all' | 'own' (ones they clocked in) | 'none'
     // Red-and-black pop-up shown before every clock-in from the clock button.
     clockNoticeOn: true,
     clockNotice: "🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️\nPLEASE NOTE THAT EVERYONE NOW HAS THEIR OWN LOG-IN CREDENTIALS, PLEASE INFORM EACH ASSISTANT/LABOURER/PAINTER/PLUMBER/TILER TO CLOCK-IN ON THEIR OWN CELL PHONES or please allow them to use your phone to clock themselves in.\n🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️🚨⚠️",

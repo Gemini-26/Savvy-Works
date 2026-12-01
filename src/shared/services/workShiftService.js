@@ -142,22 +142,82 @@ export async function fetchShiftHistoryForCompany(limit = 100, { from, to } = {}
 // Everyone clocked in on their own login right now, oldest first, with what
 // the clock button needs to sort them: a user who used to be a team member
 // (former_team_member_id) is an assistant, listed with their old job title;
-// everyone else is a team leader. Falls back to "all team leaders" while the
-// former_team_member_id migration (20261130090000) isn't applied.
+// everyone else is a team leader. clocked_in_by says who tapped the clock-in
+// (a Team Leader can clock other users in). Falls back step by step while the
+// migrations behind those columns (20261201090000, 20261130090000) aren't
+// applied.
 export async function fetchClockedInUsers() {
-  const base = 'id, technician_id, clock_in'
-  let { data, error } = await supabase
-    .from('work_shifts')
-    .select(`${base}, profiles:technician_id (id, full_name, role, former_team_member_id, former_team_member:former_team_member_id (role_title))`)
-    .is('clock_out', null)
-    .order('clock_in', { ascending: true })
-  if (error && (error.code === '42703' || error.code === 'PGRST200' || /former_team_member/.test(error.message || ''))) {
-    ({ data, error } = await supabase
+  const attempts = [
+    'id, technician_id, clock_in, clocked_in_by, profiles:technician_id (id, full_name, role, former_team_member_id, former_team_member:former_team_member_id (role_title))',
+    'id, technician_id, clock_in, profiles:technician_id (id, full_name, role, former_team_member_id, former_team_member:former_team_member_id (role_title))',
+    'id, technician_id, clock_in, profiles:technician_id (id, full_name, role)',
+  ]
+  let lastError = null
+  for (const select of attempts) {
+    const { data, error } = await supabase
       .from('work_shifts')
-      .select(`${base}, profiles:technician_id (id, full_name, role)`)
+      .select(select)
       .is('clock_out', null)
-      .order('clock_in', { ascending: true }))
+      .order('clock_in', { ascending: true })
+    if (!error) return data || []
+    lastError = error
+    if (!(error.code === '42703' || error.code === 'PGRST200' || /clocked_in_by|former_team_member/.test(error.message || ''))) break
+  }
+  throw lastError
+}
+
+// Active users a Team Leader may pick to clock in on the clock button.
+export async function fetchClockableUsers() {
+  const base = 'id, full_name, role, avatar_url'
+  let { data, error } = await supabase
+    .from('profiles')
+    .select(`${base}, former_team_member_id, former_team_member:former_team_member_id (role_title)`)
+    .eq('is_active', true)
+    .order('full_name')
+  if (error && (error.code === '42703' || error.code === 'PGRST200' || /former_team_member/.test(error.message || ''))) {
+    ({ data, error } = await supabase.from('profiles').select(base).eq('is_active', true).order('full_name'))
   }
   if (error) throw error
   return data || []
+}
+
+function friendlyClockError(err, fallback) {
+  const msg = err?.message || ''
+  if (/row-level security|violates/i.test(msg)) return fallback
+  return msg || fallback
+}
+
+// A Team Leader clocking other users in on their behalf. The database stamps
+// the time and who did it, and refuses anyone they may not clock in.
+export async function clockInUsersForWork(technicianIds) {
+  const done = []
+  const failed = []
+  for (const id of technicianIds) {
+    const { data, error } = await supabase
+      .from('work_shifts')
+      .insert([{ technician_id: id, clock_in: new Date().toISOString() }])
+      .select('id')
+    if (error || !data?.length) {
+      failed.push({ id, message: friendlyClockError(error, 'You are not allowed to clock this person in') })
+    } else {
+      done.push(id)
+    }
+  }
+  if (done.length) notifyWorkShiftChanged()
+  return { done, failed }
+}
+
+// A Team Leader clocking another user out. Unlike clockOutForWork this checks
+// a row really changed, because a refused update otherwise passes silently.
+export async function clockOutUserForWork(shiftId) {
+  const profile = await getCurrentProfile().catch(() => null)
+  const { data, error } = await supabase
+    .from('work_shifts')
+    .update({ clock_out: new Date().toISOString(), clocked_out_by: profile?.id || null })
+    .eq('id', shiftId)
+    .is('clock_out', null)
+    .select('id')
+  if (error) throw new Error(friendlyClockError(error, 'You are not allowed to clock this person out'))
+  if (!data?.length) throw new Error('Could not clock them out — they may already be clocked out, or you are not allowed to.')
+  notifyWorkShiftChanged()
 }
