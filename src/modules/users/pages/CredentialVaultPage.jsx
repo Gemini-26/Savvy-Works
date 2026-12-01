@@ -375,7 +375,7 @@ function EntriesList({ vault, guard, apply, onEdit }) {
   if (vault.entries.length === 0) {
     return (
       <div className="mt-8 text-center text-sm text-gray-500">
-        No one has been turned from a team member into a user yet. Use <strong>Make user</strong> on Active Team Members — their login is saved here automatically.
+        No team member has a log-in yet. Use <strong>Create Log-in</strong> on Active Team Members — their log-in is saved here automatically.
       </div>
     )
   }

@@ -51,7 +51,7 @@ export default function ConvertTeamMemberModal({ member, clockedIn = false, onCl
         className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[92vh] flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
           <div>
-            <h2 className="font-semibold text-gray-900">Make an active user</h2>
+            <h2 className="font-semibold text-gray-900">Create a log-in</h2>
             <p className="text-xs text-gray-500 mt-0.5">{member.full_name}</p>
           </div>
           <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">
@@ -107,7 +107,7 @@ export default function ConvertTeamMemberModal({ member, clockedIn = false, onCl
           </div>
 
           <p className="text-xs text-gray-500 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
-            {member.full_name} moves to Active Users. Their team member record is deactivated, not deleted, so past clock-ins, on-site hours and documents stay under Inactive Team Members.
+            {member.full_name} stays on Active Team Members (marked “Has login”) and clocks in on their own phone from now on. Their past clock-ins, on-site hours and documents come with them.
           </p>
 
           <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
@@ -127,7 +127,7 @@ export default function ConvertTeamMemberModal({ member, clockedIn = false, onCl
           <button type="button" onClick={onClose} className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 rounded-lg">Cancel</button>
           <button type="submit" disabled={saving}
             className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50">
-            {saving ? 'Creating user…' : 'Make user'}
+            {saving ? 'Creating log-in…' : 'Create Log-in'}
           </button>
         </div>
       </form>

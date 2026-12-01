@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Users, Phone } from 'lucide-react'
+import { Users, Phone, KeyRound } from 'lucide-react'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
 import EmptyState from '../../../shared/components/EmptyState'
-import { fetchTeamMembers, createTeamMember, updateTeamMember, setTeamMemberActive, fetchConvertedTeamMemberIds } from '../services/teamMembersService'
+import { fetchTeamMembers, createTeamMember, updateTeamMember, setTeamMemberActive, fetchConvertedTeamMemberIds, fetchConvertedUsers } from '../services/teamMembersService'
+import { fetchActiveShiftsForCompany } from '../../../shared/services/workShiftService'
+import Avatar from '../../../shared/components/Avatar'
 import { fetchOpenTeamShifts, onTeamShiftChange } from '../../../shared/services/teamShiftService'
 import { formatTime } from '../../../shared/utils/formatDate'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
@@ -41,6 +43,18 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
 
   useEffect(() => { load() }, [activeOnly])
   useEffect(() => { fetchConvertedTeamMemberIds().then(setConvertedIds).catch(() => {}) }, [activeOnly])
+
+  // Team members who were made users keep their login and profile, but are
+  // listed here (not under Active Users) so the whole crew is in one place.
+  const [loginUsers, setLoginUsers] = useState([])
+  useEffect(() => { fetchConvertedUsers(activeOnly).then(setLoginUsers).catch(() => {}) }, [activeOnly])
+  // Their own clock-ins (on their login): profile id -> open shift.
+  const [userClockedIn, setUserClockedIn] = useState({})
+  useEffect(() => {
+    fetchActiveShiftsForCompany()
+      .then(rows => setUserClockedIn(Object.fromEntries(rows.map(r => [r.technician_id, r]))))
+      .catch(() => {})
+  }, [])
 
   // Who is clocked in right now (member id -> their open clock-in).
   const [clockedIn, setClockedIn] = useState({})
@@ -115,12 +129,19 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
 
   const title = activeOnly ? 'Active Team Members' : 'Inactive Team Members'
 
+  // Team members without a login, plus the ones who were made users (shown
+  // once, as their user — their old team member record is hidden).
+  const entries = [
+    ...members.filter(m => !convertedIds.has(m.id)).map(m => ({ name: m.full_name, member: m })),
+    ...loginUsers.map(u => ({ name: u.full_name, user: u })),
+  ].sort((a, b) => (a.name || '').trim().localeCompare((b.name || '').trim()))
+
   return (
     <PageContainer>
       <div className="flex items-center justify-between">
         <PageHeader
           title={title}
-          subtitle="Labourers and helpers technicians can bring along when they clock in on a job — open one to see their on-site hours"
+          subtitle="Assistants, labourers, painters, plumbers and tilers. Those marked “Has login” clock in on their own phone; the rest are clocked in by a Team Leader. Open anyone to see their on-site hours."
         />
         {isAdmin && activeOnly && (
           <div className="flex gap-2">
@@ -128,7 +149,7 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
             onClick={() => navigate('/users/team/make-users')}
             className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-colors"
           >
-            Make users in bulk
+            Create log-ins in bulk
           </button>
           <button
             onClick={() => setShowForm(v => !v)}
@@ -170,7 +191,7 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
 
       {loading ? (
         <p className="text-sm text-gray-400 mt-4">Loading team members…</p>
-      ) : members.length === 0 ? (
+      ) : entries.length === 0 ? (
         <EmptyState
           title={activeOnly ? 'No team members registered' : 'No inactive team members'}
           description={activeOnly ? 'Add a labourer or helper so technicians can select them when clocking in on a job.' : ''}
@@ -188,7 +209,49 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {members.map(m => {
+              {entries.map(entry => {
+                if (entry.user) {
+                  const u = entry.user
+                  const shift = userClockedIn[u.id] || clockedIn[u.former_team_member_id]
+                  return (
+                    <tr key={`u-${u.id}`} className="hover:bg-blue-50/50 transition-colors">
+                      <td className="px-5 py-3">
+                        <button type="button" onClick={() => navigate(`/users/${u.id}`)} className="flex items-center gap-3 text-left group">
+                          <Avatar name={u.full_name} color={u.color} url={u.avatar_url} size={32} />
+                          <span className="font-medium text-gray-900 group-hover:text-blue-600">{u.full_name?.trim()}</span>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5" title={u.email || undefined}>
+                            <KeyRound size={10} /> Has login
+                          </span>
+                        </button>
+                      </td>
+                      <td className="px-5 py-3 text-gray-600">{u.former_team_member?.role_title || '—'}</td>
+                      <td className="px-5 py-3 text-gray-600">
+                        {u.phone ? <span className="flex items-center gap-1"><Phone size={12} className="text-gray-400" />{u.phone}</span> : '—'}
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${u.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                          {u.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                        {shift && (
+                          <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700" title={shift.site_label || undefined}>
+                            Clocked in {formatTime(shift.clock_in)}
+                          </span>
+                        )}
+                      </td>
+                      {isAdmin && (
+                        <td className="px-5 py-3 text-right whitespace-nowrap">
+                          <button onClick={() => navigate(`/users/${u.id}`)} className="text-xs font-medium text-blue-600 hover:text-blue-800 mr-3">
+                            Profile &amp; On-Site Log
+                          </button>
+                          <button onClick={() => navigate(`/users/${u.id}/documents`)} className="text-xs font-medium text-blue-600 hover:text-blue-800">
+                            Documents
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                }
+                const m = entry.member
                 const isEditing = editingId === m.id
                 if (isEditing) {
                   return (
@@ -233,7 +296,6 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
                         </div>
                         <span className="font-medium text-gray-900 group-hover:text-blue-600">{m.full_name}</span>
                         {m.is_casual && <span className="text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5">Casual</span>}
-                        {convertedIds.has(m.id) && <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">Now a user</span>}
                       </button>
                     </td>
                     <td className="px-5 py-3 text-gray-600">{m.role_title || '—'}</td>
@@ -279,9 +341,9 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
                           <button
                             onClick={() => setConverting(m)}
                             className="text-xs font-medium text-emerald-600 hover:text-emerald-800 mr-3"
-                            title="Give them a login as a technician or admin"
+                            title="Give them their own log-in (they stay on Team Members)"
                           >
-                            Make user
+                            Create Log-in
                           </button>
                         )}
                         <button

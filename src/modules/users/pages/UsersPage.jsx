@@ -7,6 +7,7 @@ import PaginationBar from '../../../shared/components/PaginationBar'
 import SearchBar from '../../../shared/components/SearchBar'
 import Avatar from '../../../shared/components/Avatar'
 import { fetchProfiles } from '../services/profileService'
+import { fetchConvertedUsers } from '../services/teamMembersService'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 
 const ROLE_COLORS = {
@@ -27,6 +28,11 @@ export default function UsersPage({ activeOnly = true }) {
   const [error,       setError]       = useState(null)
   const [search,      setSearch]      = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  // Users who used to be team members are listed under Team Members instead.
+  const [convertedCount, setConvertedCount] = useState(0)
+  useEffect(() => {
+    fetchConvertedUsers(activeOnly).then(rows => setConvertedCount(rows.length)).catch(() => {})
+  }, [activeOnly])
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 300)
@@ -45,7 +51,7 @@ export default function UsersPage({ activeOnly = true }) {
     else setLoadingMore(true)
     setError(null)
     try {
-      const result = await fetchProfiles(activeOnly, pageNum, debouncedSearch)
+      const result = await fetchProfiles(activeOnly, pageNum, debouncedSearch, { leadersOnly: true })
       setTotal(result.count ?? 0)
       setProfiles(prev => replace ? result.data : [...prev, ...result.data])
       setPage(pageNum)
@@ -59,8 +65,8 @@ export default function UsersPage({ activeOnly = true }) {
 
   const title    = activeOnly ? 'Active Users' : 'Inactive Users'
   const subtitle = activeOnly
-    ? 'Technicians and staff available for job assignment'
-    : 'Deactivated staff members'
+    ? 'Team Leaders and office staff. Assistants, labourers and other former team members are under Team Members.'
+    : 'Deactivated Team Leaders and office staff'
 
   return (
     <PageContainer>
@@ -79,6 +85,14 @@ export default function UsersPage({ activeOnly = true }) {
       <div className="mt-4">
         <SearchBar value={search} onChange={setSearch} placeholder="Search by name or email…" />
       </div>
+
+      {convertedCount > 0 && (
+        <button type="button" onClick={() => navigate(activeOnly ? '/users/team/active' : '/users/team/inactive')}
+          className="mt-3 w-full text-left text-sm bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-4 py-2.5 hover:bg-blue-100">
+          {convertedCount} {activeOnly ? '' : 'inactive '}{convertedCount === 1 ? 'person who used to be a team member has' : 'people who used to be team members have'} a login
+          but {convertedCount === 1 ? 'is' : 'are'} listed under <strong>{activeOnly ? 'Active' : 'Inactive'} Team Members</strong> →
+        </button>
+      )}
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg mt-4">

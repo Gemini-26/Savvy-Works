@@ -107,7 +107,9 @@ export async function denyPasswordRequest(requestId, profileId) {
 // `activeOnly` is a three-way filter: true = active only, false = inactive
 // only, null = every user. Passing false used to mean "don't filter", which
 // made the Inactive Users page list active users too.
-export async function fetchProfiles(activeOnly = true, page = 0, search = '') {
+// `leadersOnly` leaves out users who used to be team members — the Users
+// pages list those under Team Members instead.
+export async function fetchProfiles(activeOnly = true, page = 0, search = '', { leadersOnly = false } = {}) {
   let q = supabase
     .from('profiles')
     .select('*', { count: 'exact' })
@@ -119,6 +121,7 @@ export async function fetchProfiles(activeOnly = true, page = 0, search = '') {
   }
 
   if (activeOnly !== null) q = q.eq('is_active', activeOnly)
+  if (leadersOnly) q = q.is('former_team_member_id', null)
 
   const { data, error, count } = await q
   if (error) throw error

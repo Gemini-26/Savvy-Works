@@ -330,3 +330,20 @@ export async function linkTeamMemberToExistingUser(member, profileId) {
   await setTeamMemberActive(member.id, false)
   return { profileId }
 }
+
+// Users who used to be team members (they have a login now). The Team Members
+// pages list them alongside the team members without a login; the Users
+// pages leave them out. `activeOnly`: true = active logins, false = inactive.
+export async function fetchConvertedUsers(activeOnly = true) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, full_name, phone, email, role, is_active, avatar_url, color, former_team_member_id, former_team_member:former_team_member_id (role_title)')
+    .not('former_team_member_id', 'is', null)
+    .eq('is_active', activeOnly)
+    .order('full_name')
+  if (error) {
+    if (isMissingColumn(error) || error.code === 'PGRST200') return []
+    throw error
+  }
+  return data || []
+}

@@ -10,7 +10,7 @@ import { fetchOpenTeamShifts } from '../../../shared/services/teamShiftService'
 import { formatTime } from '../../../shared/utils/formatDate'
 
 // Turn many team members into app users in one go. Each row goes through the
-// same steps as the "Make user" button (login, Credential Vault, link to the
+// same steps as the "Create Log-in" button (login, Credential Vault, link to the
 // team member record so the On-Site Log follows them, record switched off),
 // one person after another, so one failure never stops the rest.
 
@@ -164,7 +164,7 @@ export default function BulkMakeUsersPage() {
           role: r.role,
           password: r.password || null,
         })
-        setRow(m.id, { status: 'done', selected: false, profileId, message: r.password ? 'User made' : 'User made — set a password later' })
+        setRow(m.id, { status: 'done', selected: false, profileId, message: r.password ? 'Log-in created' : 'Log-in created — set a password later' })
         // So the "email already used" check knows about it straight away.
         setLogins(prev => [...prev, { id: profileId, full_name: m.full_name, email: r.email.trim().toLowerCase(), role: r.role, is_active: true, former_team_member_id: m.id }])
       } catch (err) {
@@ -186,7 +186,7 @@ export default function BulkMakeUsersPage() {
   }
 
   if (!isAdmin) {
-    return <PageContainer><p className="text-sm text-gray-500 mt-8">Only admins can make users.</p></PageContainer>
+    return <PageContainer><p className="text-sm text-gray-500 mt-8">Only admins can create log-ins.</p></PageContainer>
   }
   if (loading) return <PageContainer><p className="text-sm text-gray-400 mt-8">Loading team members…</p></PageContainer>
   if (error) return <PageContainer><p className="text-sm text-red-500 mt-8">{error}</p></PageContainer>
@@ -198,21 +198,21 @@ export default function BulkMakeUsersPage() {
   return (
     <PageContainer>
       <div className="flex items-center justify-between gap-3 mb-1">
-        <h1 className="text-xl font-bold text-gray-900">Make users in bulk</h1>
+        <h1 className="text-xl font-bold text-gray-900">Create log-ins in bulk</h1>
         <button type="button" onClick={() => navigate('/users/team/active')}
           className="px-4 py-2 rounded text-sm font-medium border border-gray-300 text-gray-600 hover:bg-gray-50">
           ← Back
         </button>
       </div>
       <p className="text-sm text-gray-500 mb-4 max-w-3xl">
-        Tick the team members to turn into users, give each one an email address (their login), and choose Technician or Admin.
-        Each person gets exactly what the single “Make user” button does: their login, their On-Site Log moved to their user page,
-        and their team member record switched off. Leave a password empty to set it later from their user page.
+        Tick the team members who need a log-in, give each one an email address (their username), and choose Technician or Admin.
+        Each person gets exactly what the single “Create Log-in” button does: they stay on Team Members (marked “Has login”),
+        clock in on their own phone, and keep their On-Site Log. Leave a password empty to set it later from their profile.
       </p>
 
       {clockedInCount > 0 && (
         <div className="max-w-3xl mb-4 text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-3">
-          <strong>{clockedInCount === 1 ? '1 of them is' : `${clockedInCount} of them are`} clocked in as {clockedInCount === 1 ? 'a team member' : 'team members'} right now.</strong> Making them users
+          <strong>{clockedInCount === 1 ? '1 of them is' : `${clockedInCount} of them are`} clocked in as {clockedInCount === 1 ? 'a team member' : 'team members'} right now.</strong> Creating their log-ins
           does not clock them out — those clock-ins close as usual (or at 17:00). If they also clock in on their new login today, today is
           counted twice, so it’s simplest to do this after 17:00, or tell them to start on their own login tomorrow.
         </div>
@@ -338,7 +338,7 @@ export default function BulkMakeUsersPage() {
                     {problem ? <span className="text-xs text-red-600">{problem}</span> : <StatusCell row={r} />}
                     {done && r.profileId && (
                       <button type="button" onClick={() => navigate(`/users/${r.profileId}`)} className="block text-xs font-semibold text-blue-600 hover:text-blue-800 mt-0.5">
-                        Open user →
+                        Open profile →
                       </button>
                     )}
                   </td>
@@ -362,7 +362,7 @@ export default function BulkMakeUsersPage() {
           </span>
           <button type="button" disabled={running || ready.length === 0} onClick={() => setConfirming(true)}
             className="bg-blue-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
-            {running ? 'Making users…' : `Make ${ready.length} user${ready.length === 1 ? '' : 's'}`}
+            {running ? 'Creating log-ins…' : `Create ${ready.length} log-in${ready.length === 1 ? '' : 's'}`}
           </button>
         </div>
       </div>
@@ -370,9 +370,9 @@ export default function BulkMakeUsersPage() {
       {confirming && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setConfirming(false)}>
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-gray-900">Make {ready.length} user{ready.length === 1 ? '' : 's'}?</h3>
+            <h3 className="text-base font-bold text-gray-900">Create {ready.length} log-in{ready.length === 1 ? '' : 's'}?</h3>
             <p className="text-sm text-gray-600">
-              Each gets a login with the email shown, their On-Site Log moves to their user page, and their team member record is switched off.
+              Each gets a log-in with the email shown and stays on Team Members (marked “Has login”), keeping their On-Site Log.
               {selected.length > ready.length && ` ${selected.length - ready.length} ticked ${selected.length - ready.length === 1 ? 'person needs' : 'people need'} fixing first and will be skipped.`}
             </p>
             <ul className="text-xs text-gray-600 max-h-40 overflow-y-auto border border-gray-100 rounded-lg divide-y divide-gray-50">
@@ -384,7 +384,7 @@ export default function BulkMakeUsersPage() {
               ))}
             </ul>
             <div className="flex gap-3">
-              <button type="button" onClick={runAll} className="flex-1 bg-blue-600 text-white py-2 rounded text-sm font-semibold hover:bg-blue-700">Yes, make them</button>
+              <button type="button" onClick={runAll} className="flex-1 bg-blue-600 text-white py-2 rounded text-sm font-semibold hover:bg-blue-700">Yes, create them</button>
               <button type="button" onClick={() => setConfirming(false)} className="flex-1 border border-gray-300 text-gray-600 py-2 rounded text-sm font-medium hover:bg-gray-50">Cancel</button>
             </div>
           </div>
