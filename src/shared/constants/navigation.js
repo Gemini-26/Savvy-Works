@@ -186,6 +186,7 @@ export const NAV = [
           { label: 'Profile Audit Log', path: '/users/audit' },
           { label: 'Credential Vault',  path: '/users/credentials' },
           { label: 'Face Clock-in',  path: '/users/face' },
+          { label: 'Clock-in Review', path: '/users/clock-review' },
         ],
       },
       {

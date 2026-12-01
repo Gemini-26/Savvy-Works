@@ -189,9 +189,11 @@ function friendlyClockError(err, fallback) {
 
 // A Team Leader clocking other users in on their behalf. The database stamps
 // the time and who did it, and refuses anyone they may not clock in.
+// `shifts` pairs each person clocked in with their new shift's id.
 export async function clockInUsersForWork(technicianIds) {
   const done = []
   const failed = []
+  const shifts = []
   for (const id of technicianIds) {
     const { data, error } = await supabase
       .from('work_shifts')
@@ -201,10 +203,11 @@ export async function clockInUsersForWork(technicianIds) {
       failed.push({ id, message: friendlyClockError(error, 'You are not allowed to clock this person in') })
     } else {
       done.push(id)
+      shifts.push({ technicianId: id, shiftId: data[0].id })
     }
   }
   if (done.length) notifyWorkShiftChanged()
-  return { done, failed }
+  return { done, failed, shifts }
 }
 
 // A Team Leader clocking another user out. Unlike clockOutForWork this checks

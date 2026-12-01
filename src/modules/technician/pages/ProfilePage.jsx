@@ -16,6 +16,13 @@ import PolicyCard from '../../policies/components/PolicyCard'
 import { formatTime, formatDateTime, formatDate, toDateStr } from '../../../shared/utils/formatDate'
 import { describeOnSiteCrew } from '../../../shared/utils/shiftSummary'
 import { useFaceCheck } from '../../../shared/hooks/useFaceCheck'
+import { useLeaderCheck } from '../../../shared/hooks/useLeaderCheck'
+import { needsLeaderCode } from '../../../shared/utils/clockCheck'
+import { useApprovedClockIn } from '../../../shared/hooks/useApprovedClockIn'
+import { useClockOutSelfie } from '../../../shared/hooks/useClockOutSelfie'
+import { setClockOutSelfie } from '../../../shared/services/clockRequestService'
+import { getCurrentFix } from '../../../shared/utils/geo'
+import { useSettings } from '../../settings/settingsStore'
 
 function formatDuration(ms) {
   const totalMinutes = Math.round(ms / 60000)
@@ -24,7 +31,9 @@ function formatDuration(ms) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`
 }
 
-export default function ProfilePage({ profile }) {
+// `detailsOnly`: the Team Member view shows clocking and hours on its own
+// Home and My Hours tabs, so its Profile tab leaves those parts out.
+export default function ProfilePage({ profile, detailsOnly = false }) {
   const navigate = useNavigate()
   const [shift, setShift] = useState(null)
   const [history, setHistory] = useState([])
@@ -35,6 +44,12 @@ export default function ProfilePage({ profile }) {
   const [pendingPasswordRequest, setPendingPasswordRequest] = useState(null)
   const [requestingPassword, setRequestingPassword] = useState(false)
   const { askFace, recordFace, faceDialog } = useFaceCheck()
+  // Workers scan their Team Leader's code (General Settings › Clock-in Button).
+  const { askLeaderCode, recordLeaderCheck, leaderDialog } = useLeaderCheck()
+  // Team members clock in with their Team Leader's approval + code.
+  const { startApprovedClockIn, approvalDialog } = useApprovedClockIn()
+  const { askClockOutSelfie, clockOutSelfieDialog } = useClockOutSelfie()
+  const needCode = needsLeaderCode(profile, useSettings().technicianApp)
 
   function loadHistory() {
     return fetchShiftHistory(profile.id, 200).then(setHistory)
@@ -72,13 +87,23 @@ export default function ProfilePage({ profile }) {
   }
 
   async function handleClockIn() {
+    if (needCode) {
+      // Selfie -> pick Team Leader -> approved -> code. Clocked in only at the end.
+      const shiftId = await startApprovedClockIn()
+      if (shiftId) setShift(await fetchActiveShift(profile.id))
+      return
+    }
     setBusy(true)
     try {
+      const fix = needCode ? getCurrentFix() : null
       const face = await askFace('shift_in')
       if (!face) return
+      const proof = needCode ? await askLeaderCode() : null
+      if (needCode && !proof) return
       const s = await clockInForWork(profile.id)
       setShift(s)
       recordFace('shift_in', face, { shiftId: s.id })
+      if (needCode) recordLeaderCheck(s.id, 'in', proof, fix)
     } finally {
       setBusy(false)
     }
@@ -87,10 +112,17 @@ export default function ProfilePage({ profile }) {
   async function handleClockOut() {
     setBusy(true)
     try {
-      const face = await askFace('shift_out')
-      if (!face) return
+      const fix = needCode ? getCurrentFix() : null
+      // Team members take a plain selfie (no face matching); everyone else
+      // the usual face check.
+      const outSelfie = needCode ? await askClockOutSelfie() : null
+      if (needCode && !outSelfie) return
+      const face = needCode ? null : await askFace('shift_out')
+      if (!needCode && !face) return
       await clockOutForWork(shift.id)
-      recordFace('shift_out', face, { shiftId: shift.id })
+      if (needCode) setClockOutSelfie(shift.id, outSelfie).catch(() => {})
+      else recordFace('shift_out', face, { shiftId: shift.id })
+      if (needCode) recordLeaderCheck(shift.id, 'out', { method: 'none' }, fix, { quiet: true })
       setShift(null)
       await loadHistory()
     } finally {
@@ -145,6 +177,8 @@ export default function ProfilePage({ profile }) {
         <p className="text-xs text-gray-400">Saved on this device only.</p>
       </div>
 
+      {!detailsOnly && (
+      <>
       <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
           <Clock size={16} /> Work Shift
@@ -238,6 +272,8 @@ export default function ProfilePage({ profile }) {
           />
         )}
       </div>
+      </>
+      )}
 
       {pendingPasswordRequest ? (
         <div className="w-full flex items-center justify-center gap-2 bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold py-2.5 rounded-xl">
@@ -272,6 +308,9 @@ export default function ProfilePage({ profile }) {
       )}
 
       {faceDialog}
+      {leaderDialog}
+      {approvalDialog}
+      {clockOutSelfieDialog}
     </div>
   )
 }

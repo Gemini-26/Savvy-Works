@@ -27,6 +27,7 @@ import UserLogsPage from '../modules/users/pages/UserLogsPage'
 import ProfileAuditLogPage from '../modules/users/pages/ProfileAuditLogPage'
 import CredentialVaultPage from '../modules/users/pages/CredentialVaultPage'
 import FaceClockPage from '../modules/users/pages/FaceClockPage'
+import ClockReviewPage from '../modules/users/pages/ClockReviewPage'
 import UserActivityLogPage from '../modules/users/pages/UserActivityLogPage'
 import TimePlannerPage from '../modules/planner/pages/TimePlannerPage'
 import ItemsPage from '../modules/items/pages/ItemsPage'
@@ -176,6 +177,7 @@ export const moduleRoutes = [
   { path: 'users/audit',         element: <ProfileAuditLogPage />,                 title: 'Profile Audit Log' },
   { path: 'users/credentials',   element: <CredentialVaultPage />,                 title: 'Credential Vault' },
   { path: 'users/face',          element: <FaceClockPage />,                       title: 'Face Clock-in' },
+  { path: 'users/clock-review',  element: <ClockReviewPage />,                     title: 'Clock-in Review' },
   { path: 'users/logs/:id',      element: <UserActivityLogPage />,                 title: 'User Activity Log' },
   { path: 'users/:id',           element: <UserDetailPage />,                      title: 'User' },
   { path: 'users/:id/documents', element: <ProfileDocumentsPage />,                 title: 'User Documents' },

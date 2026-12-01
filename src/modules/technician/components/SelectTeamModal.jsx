@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ScanFace, Check } from 'lucide-react'
-import { fetchTeamMembers, createCasualTeamMember } from '../../users/services/teamMembersService'
+import { fetchTeamMembers, createCasualTeamMember, fetchConvertedUsers } from '../../users/services/teamMembersService'
 import { fetchFaceEnrolment, identifyTeamMember } from '../../../shared/services/faceService'
 import FaceCaptureModal from '../../../shared/components/FaceCaptureModal'
 import FaceEnrolFlow from '../../../shared/components/FaceEnrolFlow'
@@ -41,10 +41,24 @@ export default function SelectTeamModal({
   const [faces, setFaces] = useState({})               // teamMemberId -> capture from the camera
 
   useEffect(() => {
-    fetchTeamMembers(true)
-      // Casual labourers are inactive, so they'd be missing from the pool —
-      // keep anyone already on this clock-in visible and selectable.
-      .then(list => setMembers([...list, ...(existing || []).filter(e => !list.some(m => m.id === e.id))]))
+    // Team members with their own log-in are still team members: they're
+    // picked here by their (switched-off) team member record, so the clock-in
+    // lands in the same On-Site Log their profile shows.
+    Promise.all([fetchTeamMembers(true), fetchConvertedUsers(true).catch(() => [])])
+      .then(([active, withLogin]) => {
+        const loginMembers = withLogin.map(u => ({
+          id: u.former_team_member_id,
+          full_name: (u.full_name || '').trim(),
+          role_title: u.former_team_member?.role_title || null,
+          phone: u.phone,
+          has_login: true,
+        }))
+        const list = [...active, ...loginMembers.filter(l => !active.some(m => m.id === l.id))]
+          .sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''))
+        // Casual labourers are inactive, so they'd be missing from the pool —
+        // keep anyone already on this clock-in visible and selectable.
+        setMembers([...list, ...(existing || []).filter(e => !list.some(m => m.id === e.id))])
+      })
       .catch(err => setError(err.message || 'Failed to load team members'))
       .finally(() => setLoading(false))
     if (allowFace) {
@@ -118,7 +132,7 @@ export default function SelectTeamModal({
   function handleConfirm() {
     const ids = selected.filter(id => !disabledIds?.has(id))
     const faceChecks = ids.filter(id => faces[id]).map(id => ({ teamMemberId: id, face: faces[id] }))
-    onConfirm(ids, faceChecks)
+    onConfirm(ids, faceChecks, members.filter(m => ids.includes(m.id)))
   }
 
   const pickedCount = selected.filter(id => !disabledIds?.has(id)).length
@@ -164,7 +178,7 @@ export default function SelectTeamModal({
               {members.filter(m => !hiddenIds?.has(m.id)).map(m => {
                 const isDisabled = !!disabledIds?.has(m.id)
                 const isSelected = !isDisabled && selected.includes(m.id)
-                const canEnrol = allowFace && !m.is_casual && !enrolledIds.has(m.id) && !isDisabled
+                const canEnrol = allowFace && !m.is_casual && !m.has_login && !enrolledIds.has(m.id) && !isDisabled
                 return (
                   <div
                     key={m.id}
@@ -183,6 +197,7 @@ export default function SelectTeamModal({
                         <span className="block text-sm font-medium text-gray-900 truncate">
                           {m.full_name}
                           {m.is_casual && <span className="ml-1.5 text-[10px] font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5 align-middle">Casual</span>}
+                          {m.has_login && !isDisabled && <span className="ml-1.5 text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5 align-middle">Has login</span>}
                           {isDisabled && <span className="ml-1.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5 align-middle">Clocked in</span>}
                           {faces[m.id] && isSelected && <Check size={12} className="inline ml-1.5 text-green-600 align-middle" aria-label="Face recognised" />}
                         </span>

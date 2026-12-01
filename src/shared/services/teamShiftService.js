@@ -191,6 +191,7 @@ export async function clockInTeamMembers(teamMemberIds, { mode = 'with_technicia
   }
 
   const done = []
+  const shifts = []      // { teamMemberId, id } for each one clocked in
   const failed = []
   for (const teamMemberId of teamMemberIds) {
     const { data, error } = await supabase
@@ -204,10 +205,11 @@ export async function clockInTeamMembers(teamMemberIds, { mode = 'with_technicia
       })
     } else {
       done.push(data[0].id)
+      shifts.push({ teamMemberId, id: data[0].id })
     }
   }
   if (done.length) notifyTeamShiftChanged()
-  return { done, failed }
+  return { done, shifts, failed }
 }
 
 export async function clockOutTeamMember(shiftId) {

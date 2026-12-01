@@ -1,5 +1,5 @@
 // What the signed-in person may do to team members (no login) on the clock
-// button, from General Settings › Technician App. The database applies the
+// button, from General Settings › Clock-in Button. The database applies the
 // same rules (my_team_clock_permission, migration 20261130110000), so this
 // only decides which buttons to show.
 //

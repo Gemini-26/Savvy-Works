@@ -43,7 +43,7 @@ export default function SelectUsersModal({ profileId, rules, disabledIds, busy, 
             {rules.clockIn === 'former'
               ? 'Pick former team members who are with you.'
               : 'Pick people with their own login who are with you, former team members too.'}
-            {' '}Their work shift starts now, as if they had clocked in on their own phone, and shows you clocked them in.
+            {' '}Their work shift starts now and shows you clocked them in. You then take a quick selfie of each of them on your phone.
           </p>
 
           {(loadError || error) && (
@@ -102,7 +102,7 @@ export default function SelectUsersModal({ profileId, rules, disabledIds, busy, 
             <button
               type="button"
               disabled={busy || picked.length === 0}
-              onClick={() => onConfirm(picked)}
+              onClick={() => onConfirm(picked, users.filter(u => picked.includes(u.id)))}
               className="flex-1 bg-blue-600 text-white py-2 rounded text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors"
             >
               {busy ? 'Clocking in…' : picked.length > 0 ? `Clock in ${picked.length} user${picked.length === 1 ? '' : 's'}` : 'Pick a user'}

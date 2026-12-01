@@ -140,6 +140,14 @@ export const DEFAULT_SETTINGS = {
   technicianApp: {
     showSchedule: true,
     showTools: true,
+    // ── Clock-in Button tab ──
+    // Roles that get the floating clock button at all.
+    clockButtonRoles: ['admin', 'technician', 'viewer'],
+    // Leader code clock-in: workers (former team members) scan their Team
+    // Leader's QR when they clock in; flag only. The database reads these —
+    // keep in step with leader_code_settings (migration 20261201100000).
+    leaderCodeOn: true,
+    leaderCodeDistance: 150,   // metres allowed between worker and leader
     // Who a technician sees in the clocked-in list on the floating clock
     // button (admins always see everyone). 'all' or 'own'.
     clockLeaders: 'all',     // Team Leaders: everyone, or only themselves

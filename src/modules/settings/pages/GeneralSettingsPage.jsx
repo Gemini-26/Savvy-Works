@@ -4,7 +4,7 @@ import { Search, RotateCcw, Save, AlertTriangle, Eye, CheckCircle2, X } from 'lu
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
 import { formatDateTime } from '../../../shared/utils/formatDate'
-import { DEFAULT_SETTINGS, mergeSettings, pruneDefaults, setPath, settingsEqual } from '../settingsDefaults'
+import { DEFAULT_SETTINGS, mergeSettings, pruneDefaults, getPath, setPath, settingsEqual } from '../settingsDefaults'
 import { saveCompanySettings, useSettingsState } from '../settingsStore'
 import { SECTIONS, SECTION_BY_ID, SEARCH_INDEX, SECTION_GROUPS } from '../settingsSections'
 import { Group, SettingsField } from '../components/SettingsControls'
@@ -69,7 +69,7 @@ export default function GeneralSettingsPage() {
   function resetTab() {
     setDraft(d => {
       let next = d
-      section.keys.forEach(k => { next = setPath(next, k, structuredClone(DEFAULT_SETTINGS[k])) })
+      section.keys.forEach(k => { next = setPath(next, k, structuredClone(getPath(DEFAULT_SETTINGS, k))) })
       return next
     })
     setNotice({ ok: true, text: `${section.label} is back to the defaults in the form. Press Save changes to apply.` })
@@ -92,8 +92,8 @@ export default function GeneralSettingsPage() {
     ? SEARCH_INDEX.filter(r => query.trim().toLowerCase().split(/\s+/).every(w => r.text.includes(w)))
     : null
 
-  const changedTabs = new Set(SECTIONS.filter(s => s.keys.some(k => !settingsEqual(draft[k], base[k]))).map(s => s.id))
-  const customisedTabs = new Set(SECTIONS.filter(s => s.keys.some(k => !settingsEqual(base[k], DEFAULT_SETTINGS[k]))).map(s => s.id))
+  const changedTabs = new Set(SECTIONS.filter(s => s.keys.some(k => !settingsEqual(getPath(draft, k), getPath(base, k)))).map(s => s.id))
+  const customisedTabs = new Set(SECTIONS.filter(s => s.keys.some(k => !settingsEqual(getPath(base, k), getPath(DEFAULT_SETTINGS, k)))).map(s => s.id))
 
   return (
     <PageContainer>

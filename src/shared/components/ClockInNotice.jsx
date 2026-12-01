@@ -5,7 +5,7 @@ const WRAP_POINT = String.fromCharCode(0x200b)
 
 // The big red-and-black notice shown before anyone clocks in (themselves or a
 // team member) from the floating clock button. Wording and on/off live in
-// General Settings › Technician App › Clock-in notice.
+// General Settings › Clock-in Button › Clock-in notice.
 export default function ClockInNotice({ text, onContinue, onCancel }) {
   return (
     <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 p-4" role="alertdialog" aria-modal="true" aria-labelledby="clock-notice-title">

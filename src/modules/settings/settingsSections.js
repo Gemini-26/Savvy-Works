@@ -1,13 +1,14 @@
 import {
   Building2, PanelTop, Palette, ShieldCheck, FileText, Briefcase,
   Receipt, Rows3, Smartphone, DatabaseBackup, FileType2, MessageCircle,
-  Percent, ListChecks, Package, CalendarClock,
+  Percent, ListChecks, Package, CalendarClock, Clock,
 } from 'lucide-react'
 import { QUOTE_STATUS_OPTIONS, JOB_STATUS_OPTIONS, INVOICE_STATUS_OPTIONS } from './settingsDefaults'
 
 // The tabs of Settings › General Settings, in rail order. A tab either lists
 // plain `groups` of fields (drawn by SettingsField) or names a `panel` with its
-// own screen. `keys` are the top-level settings it owns, for "Reset this tab".
+// own screen. `keys` are the settings it owns, for "Reset this tab": top-level
+// names, or dotted paths when two tabs share one top-level object.
 // Field `key`s are paths into the settings object.
 
 const EDIT_ROLE_OPTIONS = [['admin', 'Admins'], ['viewer', 'Viewers']]
@@ -293,8 +294,8 @@ export const SECTIONS = [
     group: 'App',
     label: 'Technician App',
     icon: Smartphone,
-    blurb: 'Tabs on the technician portal and phone app. My Jobs and Profile are always shown.',
-    keys: ['technicianApp'],
+    blurb: 'Tabs on the technician portal and phone app. My Jobs and Profile are always shown. The floating clock button has its own tab: Clock-in Button.',
+    keys: ['technicianApp.showSchedule', 'technicianApp.showTools'],
     groups: [
       {
         title: 'Bottom tabs',
@@ -303,13 +304,55 @@ export const SECTIONS = [
           { key: 'technicianApp.showTools',    label: 'My Tools tab', type: 'toggle' },
         ],
       },
+    ],
+  },
+  {
+    id: 'clockButton',
+    group: 'App',
+    label: 'Clock-in Button',
+    icon: Clock,
+    blurb: 'The floating clock button: who gets it, who they see clocked in, and who may clock whom in and out. Team Leaders are users who were never team members; former team members are users converted with "Make user". Admins always see everyone and can clock anyone in or out, and the database enforces the clock-in and clock-out rules too.',
+    keywords: 'clock in out shift floating bubble button team leader former team member assistant notice',
+    // Its settings live under technicianApp (the database reads them there).
+    keys: [
+      'technicianApp.clockButtonRoles', 'technicianApp.clockLeaders', 'technicianApp.clockAssistants',
+      'technicianApp.teamClockInLeaders', 'technicianApp.teamClockOutLeaders',
+      'technicianApp.teamClockInFormer', 'technicianApp.teamClockOutFormer',
+      'technicianApp.userClockInLeaders', 'technicianApp.userClockOutLeaders',
+      'technicianApp.clockNoticeOn', 'technicianApp.clockNotice',
+      'technicianApp.leaderCodeOn', 'technicianApp.leaderCodeDistance',
+    ],
+    groups: [
       {
-        title: 'Clock button — who is clocked in',
+        title: 'The button',
+        fields: [
+          {
+            key: 'technicianApp.clockButtonRoles', label: 'Who gets the clock button', type: 'checks',
+            options: [['admin', 'Admins'], ['technician', 'Technicians'], ['viewer', 'Office (viewers)']],
+            help: 'Untick a role to hide the floating clock button from them. They then cannot clock themselves in from the app, so leave Technicians ticked unless someone else clocks them in.',
+          },
+        ],
+      },
+      {
+        title: 'Leader code (proof they were with their Team Leader)',
+        fields: [
+          {
+            key: 'technicianApp.leaderCodeOn', label: 'Workers scan their Team Leader\'s code', type: 'toggle',
+            help: 'Former team members (assistants, labourers, casuals with a login) scan a QR code on their Team Leader\'s phone after their selfie, or type the 4 digits under it. Team Leaders get "My clock-in code" on their clock button. Nobody is ever stopped from clocking in: anything odd is flagged on Users › Clock-in Review.',
+          },
+          {
+            key: 'technicianApp.leaderCodeDistance', label: 'How close to the Team Leader', type: 'number',
+            min: 25, max: 5000, suffix: 'metres',
+            help: 'Further than this from the leader\'s phone is flagged red ("Too far"). Phone GPS is often 20–50 m out, so keep it at 100 m or more.',
+          },
+        ],
+      },
+      {
+        title: 'Who is clocked in (the list on the button)',
         fields: [
           {
             key: 'technicianApp.clockLeaders', label: 'Team Leaders a technician sees', type: 'select',
             options: [['all', 'Everyone'], ['own', 'Only themselves']],
-            help: 'Team Leaders are users who were never team members. Admins always see everyone.',
           },
           {
             key: 'technicianApp.clockAssistants', label: 'Assistants a technician sees', type: 'select',
@@ -319,29 +362,33 @@ export const SECTIONS = [
         ],
       },
       {
-        title: 'Clock button — what a technician can do to team members and other users',
+        title: 'Clocking team members (no login)',
         fields: [
           {
             key: 'technicianApp.teamClockInLeaders', label: 'Team Leaders can clock in team members', type: 'toggle',
-            help: 'Shows "Clock-in Team member" and "Drop-off and clock-in Team member" to Team Leaders (users who were never team members).',
+            help: 'Shows "Clock-in Team member" and "Drop-off and clock-in Team member".',
           },
           {
-            key: 'technicianApp.teamClockOutLeaders', label: 'Team Leaders can clock out', type: 'select',
+            key: 'technicianApp.teamClockOutLeaders', label: 'Team Leaders can clock out team members', type: 'select',
             options: [['all', 'Anyone'], ['own', 'Only people they clocked in'], ['none', 'Nobody']],
           },
           {
             key: 'technicianApp.teamClockInFormer', label: 'Former team members can clock in team members', type: 'toggle',
-            help: 'Users who used to be team members (converted with "Make user").',
           },
           {
-            key: 'technicianApp.teamClockOutFormer', label: 'Former team members can clock out', type: 'select',
+            key: 'technicianApp.teamClockOutFormer', label: 'Former team members can clock out team members', type: 'select',
             options: [['none', 'Nobody'], ['own', 'Only people they clocked in']],
-            help: 'Former team members can never clock out someone another person clocked in. Admins can always clock anyone in or out. The database enforces these rules too.',
+            help: 'Former team members can never clock out someone another person clocked in.',
           },
+        ],
+      },
+      {
+        title: 'Clocking other users (people with a login)',
+        fields: [
           {
             key: 'technicianApp.userClockInLeaders', label: 'Team Leaders can clock in other users', type: 'select',
             options: [['all', 'Any active user (former team members too)'], ['former', 'Only former team members'], ['none', 'Nobody']],
-            help: 'Shows "Clock-in a user" to Team Leaders, for people who have their own login but are not clocking in on their own phone. Former team members can never clock in other users.',
+            help: 'Shows "Clock-in a user", for people who have their own login but are not clocking in on their own phone. Former team members can never clock in other users.',
           },
           {
             key: 'technicianApp.userClockOutLeaders', label: 'Team Leaders can clock out other users', type: 'select',
@@ -352,7 +399,7 @@ export const SECTIONS = [
       {
         title: 'Clock-in notice',
         fields: [
-          { key: 'technicianApp.clockNoticeOn', label: 'Show the notice', type: 'toggle', help: 'A big red-and-black pop-up before every clock-in from the clock button (own clock-in and team member clock-ins). People tap "I understand" to carry on.' },
+          { key: 'technicianApp.clockNoticeOn', label: 'Show the notice', type: 'toggle', help: 'A big red-and-black pop-up before every clock-in from the clock button (own clock-in, team members and other users). People tap "I understand" to carry on.' },
           { key: 'technicianApp.clockNotice', label: 'Notice text', type: 'textarea', rows: 6 },
         ],
       },

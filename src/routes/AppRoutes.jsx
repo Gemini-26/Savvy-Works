@@ -9,6 +9,10 @@ import { useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { checkAccess, endDeactivatedSession } from '../services/authService'
 import TechnicianLayout from '../modules/technician/components/TechnicianLayout'
+import TeamMemberLayout from '../modules/teamMember/components/TeamMemberLayout'
+import TeamHomePage from '../modules/teamMember/pages/TeamHomePage'
+import TeamHoursPage from '../modules/teamMember/pages/TeamHoursPage'
+import TeamJobsPage from '../modules/teamMember/pages/TeamJobsPage'
 import MyJobsPage from '../modules/technician/pages/MyJobsPage'
 import JobDetailPage from '../modules/technician/pages/JobDetailPage'
 import MySchedulePage from '../modules/technician/pages/MySchedulePage'
@@ -83,7 +87,11 @@ export default function AppRoutes({ session }) {
     return <NoProfileScreen email={session.user?.email} failed={failed} />
   }
 
-  const isTechnician = session && profile?.role === 'technician'
+  // Team members (a log-in, but used to be a team member: assistants,
+  // labourers, painters, plumbers, tilers) get their own, simpler view.
+  // An admin always gets the Admin view.
+  const isTeamMember = session && !!profile?.former_team_member_id && profile?.role !== 'admin'
+  const isTechnician = session && profile?.role === 'technician' && !isTeamMember
 
   return (
     <Router>
@@ -97,7 +105,18 @@ export default function AppRoutes({ session }) {
             link — signed in or not — and deliberately outside both layouts. */}
         <Route path="/sign/:token" element={<PolicyLinkSignPage />} />
 
-        {isTechnician ? (
+        {isTeamMember ? (
+          <Route path="/" element={<TeamMemberLayout profile={profile} />}>
+            <Route index element={<TeamHomePage profile={profile} />} />
+            <Route path="hours" element={<TeamHoursPage profile={profile} />} />
+            <Route path="jobs" element={<TeamJobsPage profile={profile} />} />
+            <Route path="profile" element={<ProfilePage profile={profile} detailsOnly />} />
+            <Route path="profile/documents" element={<ProfileDocumentsPage profile={profile} />} />
+            <Route path="profile/policies" element={<MyPoliciesPage profile={profile} />} />
+            <Route path="profile/policies/:id" element={<PolicyReadPage profile={profile} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        ) : isTechnician ? (
           <Route path="/" element={<TechnicianLayout profile={profile} />}>
             <Route index element={<MyJobsPage profile={profile} />} />
             <Route path="jobs/:id" element={<JobDetailPage profile={profile} />} />
