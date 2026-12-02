@@ -9,7 +9,7 @@ import { formatTime, formatDateTime, formatDate, toDateStr } from '../../../shar
 import ClockHoursSummary from '../../../shared/components/ClockHoursSummary'
 import BackgroundAccessCard from '../../../shared/components/BackgroundAccessCard'
 import AvatarUploader from '../../../shared/components/AvatarUploader'
-import { useFaceCheck } from '../../../shared/hooks/useFaceCheck'
+import { useClockProof } from '../../../shared/hooks/useClockProof'
 import { useLeaderCheck } from '../../../shared/hooks/useLeaderCheck'
 import { needsLeaderCode } from '../../../shared/utils/clockCheck'
 import { useApprovedClockIn } from '../../../shared/hooks/useApprovedClockIn'
@@ -30,7 +30,7 @@ export default function MyProfilePage({ profile }) {
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const { askFace, recordFace, faceDialog } = useFaceCheck()
+  const { method: clockMethod, askProof, recordProof, askApprovedClockInProof, proofDialog } = useClockProof()
   // Workers scan their Team Leader's code (General Settings › Clock-in Button).
   const { askLeaderCode, recordLeaderCheck, leaderDialog } = useLeaderCheck()
   // Team members clock in with their Team Leader's approval + code.
@@ -61,20 +61,24 @@ export default function MyProfilePage({ profile }) {
   async function handleClockIn() {
     if (needCode) {
       // Selfie -> pick Team Leader -> approved -> code. Clocked in only at the end.
-      const shiftId = await startApprovedClockIn()
+      // With facial recognition the face check comes first; its picture is the selfie.
+      const pre = await askApprovedClockInProof()
+      if (!pre) return
+      const shiftId = await startApprovedClockIn({ selfie: pre.face?.photo })
+      if (shiftId && pre.face) recordProof('shift_in', { method: 'face', face: pre.face }, { shiftId })
       if (shiftId) setShift(await fetchActiveShift(profile.id))
       return
     }
     setBusy(true)
     try {
       const fix = needCode ? getCurrentFix() : null
-      const face = await askFace('shift_in')
+      const face = await askProof('shift_in')
       if (!face) return
       const proof = needCode ? await askLeaderCode() : null
       if (needCode && !proof) return
       const s = await clockInForWork(profile.id)
       setShift(s)
-      recordFace('shift_in', face, { shiftId: s.id })
+      recordProof('shift_in', face, { shiftId: s.id })
       if (needCode) recordLeaderCheck(s.id, 'in', proof, fix)
     } finally {
       setBusy(false)
@@ -85,15 +89,16 @@ export default function MyProfilePage({ profile }) {
     setBusy(true)
     try {
       const fix = needCode ? getCurrentFix() : null
-      // Team members take a plain selfie (no face matching); everyone else
-      // the usual face check.
-      const outSelfie = needCode ? await askClockOutSelfie() : null
-      if (needCode && !outSelfie) return
-      const face = needCode ? null : await askFace('shift_out')
-      if (!needCode && !face) return
+      // Team members on "Photo only" keep their clock-out selfie on the shift;
+      // everyone else proves it the way General Settings › Clock-in Button says.
+      const selfieOut = needCode && clockMethod === 'photo'
+      const outSelfie = selfieOut ? await askClockOutSelfie() : null
+      if (selfieOut && !outSelfie) return
+      const face = selfieOut ? null : await askProof('shift_out')
+      if (!selfieOut && !face) return
       await clockOutForWork(shift.id)
-      if (needCode) setClockOutSelfie(shift.id, outSelfie).catch(() => {})
-      else recordFace('shift_out', face, { shiftId: shift.id })
+      if (selfieOut) setClockOutSelfie(shift.id, outSelfie).catch(() => {})
+      else recordProof('shift_out', face, { shiftId: shift.id })
       if (needCode) recordLeaderCheck(shift.id, 'out', { method: 'none' }, fix, { quiet: true })
       setShift(null)
       await loadHistory(profile.id)
@@ -256,7 +261,7 @@ export default function MyProfilePage({ profile }) {
         )}
       </div>
 
-      {faceDialog}
+      {proofDialog}
       {leaderDialog}
       {approvalDialog}
       {clockOutSelfieDialog}

@@ -9,7 +9,7 @@ import { fetchJobPhotos, uploadJobPhotos, deleteJobPhoto, fetchJobDocuments, upl
 import { fetchAssignmentTeamMembers, setAssignmentTeamMembers } from '../../users/services/teamMembersService'
 import CompleteJobModal from '../../jobs/components/CompleteJobModal'
 import SelectTeamModal from '../components/SelectTeamModal'
-import { useFaceCheck } from '../../../shared/hooks/useFaceCheck'
+import { useClockProof } from '../../../shared/hooks/useClockProof'
 import BookVisitModal from '../components/BookVisitModal'
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import PhotoPicker from '../../../shared/components/PhotoPicker'
@@ -50,7 +50,9 @@ export default function JobDetailPage({ profile }) {
   // Shown after a clock-in/out whose location check wasn't clean.
   const [geoNotice, setGeoNotice] = useState(null)
   const docFileRef = useRef(null)
-  const { askFace, recordFace, faceDialog } = useFaceCheck()
+  // On-site clock-in/out: face or photo (General Settings › Clock-in Button);
+  // a helper's face is always checked by face.
+  const { recordFace, askProof, recordProof, proofDialog } = useClockProof()
 
   async function load() {
     const data = await fetchMyAppointment(id, profile.id)
@@ -105,7 +107,7 @@ export default function JobDetailPage({ profile }) {
     setBusy(true)
     let backedOut = false
     try {
-      const face = await askFace('site_in')
+      const face = await askProof('site_in')
       if (!face) {
         // Cancelled the face check: stay on "Who's with you?" rather than lose the picks.
         backedOut = true
@@ -114,7 +116,7 @@ export default function JobDetailPage({ profile }) {
       const geo = await clockIn(appt.assignmentId)
       setGeoNotice(technicianGeoNotice(geo, 'clocked in', isSitePinConfirmed(appt.jobs)))
       await setAssignmentTeamMembers(appt.assignmentId, selectedTeamMemberIds)
-      recordFace('site_in', face, { assignmentId: appt.assignmentId })
+      recordProof('site_in', face, { assignmentId: appt.assignmentId })
       recordTeamFaces(teamFaces)
       if (appt.status !== 'on_site') {
         await updateAppointmentStatus(appt.id, 'on_site')
@@ -141,11 +143,11 @@ export default function JobDetailPage({ profile }) {
   async function handleClockOut() {
     setBusy(true)
     try {
-      const face = await askFace('site_out')
+      const face = await askProof('site_out')
       if (!face) return
       const geo = await clockOut(appt.assignmentId)
       setGeoNotice(technicianGeoNotice(geo, 'clocked out', isSitePinConfirmed(appt.jobs)))
-      recordFace('site_out', face, { assignmentId: appt.assignmentId })
+      recordProof('site_out', face, { assignmentId: appt.assignmentId })
       await load()
     } finally {
       setBusy(false)
@@ -679,7 +681,7 @@ export default function JobDetailPage({ profile }) {
         />
       )}
 
-      {faceDialog}
+      {proofDialog}
     </div>
   )
 }

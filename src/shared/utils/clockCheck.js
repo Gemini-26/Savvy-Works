@@ -33,7 +33,7 @@ export const CLOCK_CHECK_STATUS = {
 
 // Face check results that make a shift amber or red on the review page.
 // (No face on file yet isn't held against them: they're asked to set one up.)
-const FACE_LIGHT = { mismatch: 'red', skipped: 'amber', match: 'green' }
+const FACE_LIGHT = { mismatch: 'red', skipped: 'amber', match: 'green', photo: 'green' }
 
 const RANK = { gray: 0, green: 1, amber: 2, red: 3 }
 const worst = (...lights) => lights.filter(Boolean).reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'green')

@@ -6,6 +6,9 @@ import { fetchMyOpenRequest, setClockOutSelfie, setTeamShiftSelfie } from '../..
 import { fetchMyOpenTeamShift, fetchMyClockIns, teamPlace } from '../services/teamMemberAppService'
 import { useApprovedClockIn } from '../../../shared/hooks/useApprovedClockIn'
 import { useClockOutSelfie } from '../../../shared/hooks/useClockOutSelfie'
+import { useClockProof } from '../../../shared/hooks/useClockProof'
+import { canClockInCasuals } from '../../../shared/utils/teamClockRules'
+import TeamCasualsCard from '../components/TeamCasualsCard'
 import { useLocationTracking } from '../../../hooks/useLocationTracking'
 import BackgroundAccessCard from '../../../shared/components/BackgroundAccessCard'
 import { needsLeaderCode } from '../../../shared/utils/clockCheck'
@@ -39,6 +42,8 @@ export default function TeamHomePage({ profile }) {
   const [tick, setTick] = useState(0)
   const { startApprovedClockIn, approvalDialog } = useApprovedClockIn()
   const { askClockOutSelfie, clockOutSelfieDialog } = useClockOutSelfie()
+  // Face or photo, as General Settings › Clock-in Button says for team members.
+  const { method: clockMethod, askProof, recordProof, askApprovedClockInProof, proofDialog } = useClockProof()
   const location = useLocationTracking(own?.id ?? null)
 
   useEffect(() => {
@@ -82,24 +87,39 @@ export default function TeamHomePage({ profile }) {
   async function handleClockIn() {
     setError(null)
     if (needsLeaderCode(profile, techApp)) {
-      // Selfie -> pick Team Leader -> approved -> code.
-      await startApprovedClockIn()
+      // (Face check ->) selfie -> pick Team Leader -> approved -> code.
+      const pre = await askApprovedClockInProof()
+      if (pre) {
+        const shiftId = await startApprovedClockIn({ selfie: pre.face?.photo })
+        if (shiftId && pre.face) recordProof('shift_in', { method: 'face', face: pre.face }, { shiftId })
+      }
     } else {
-      setBusy(true)
-      try { await clockInForWork(profile.id) } catch (err) { setError(err.message) } finally { setBusy(false) }
+      const proof = await askProof('shift_in')
+      if (proof) {
+        setBusy(true)
+        try {
+          const s = await clockInForWork(profile.id)
+          recordProof('shift_in', proof, { shiftId: s.id })
+        } catch (err) { setError(err.message) } finally { setBusy(false) }
+      }
     }
     refresh()
   }
 
   async function handleClockOut() {
     setError(null)
-    const path = await askClockOutSelfie()
-    if (!path) return
+    // A Team Leader's clock-in, or "Photo only", takes a selfie; otherwise the face check.
+    const selfieOut = !own || clockMethod === 'photo'
+    const path = selfieOut ? await askClockOutSelfie() : null
+    if (selfieOut && !path) return
+    const proof = selfieOut ? null : await askProof('shift_out')
+    if (!selfieOut && !proof) return
     setBusy(true)
     try {
       if (own) {
         await clockOutForWork(own.id)
-        await setClockOutSelfie(own.id, path).catch(() => {})
+        if (path) await setClockOutSelfie(own.id, path).catch(() => {})
+        else recordProof('shift_out', proof, { shiftId: own.id })
       } else if (team) {
         await clockOutTeamMember(team.id)
         await setTeamShiftSelfie(team.id, 'out', path).catch(() => {})
@@ -191,11 +211,15 @@ export default function TeamHomePage({ profile }) {
         <span className="text-lg font-bold text-gray-900 tabular-nums">{hoursText(todayMs)}</span>
       </div>
 
+      {/* Clock-in Casual (General Settings › Clock-in Button). */}
+      {canClockInCasuals(profile, techApp) && <TeamCasualsCard profile={profile} />}
+
       {/* Native app only — keeps location going with the screen off. */}
       {own && <BackgroundAccessCard />}
 
       {approvalDialog}
       {clockOutSelfieDialog}
+      {proofDialog}
     </div>
   )
 }

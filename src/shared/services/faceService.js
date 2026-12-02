@@ -114,3 +114,22 @@ export async function fetchFaceCheckPhotoUrls(paths) {
   const { data } = await supabase.storage.from(BUCKET).createSignedUrls(unique, 3600)
   return Object.fromEntries((data || []).filter(d => d.signedUrl).map(d => [d.path, d.signedUrl]))
 }
+
+// "Photo only" clock-ins (General Settings › Clock-in Button): the selfie is
+// already uploaded; this files it next to the clock event. Soft like
+// recordFaceCheck — resolves to { id, status: 'photo' } or null, never throws.
+export async function recordClockPhoto(kind, photoPath, { shiftId = null, assignmentId = null } = {}) {
+  try {
+    const { data, error } = await supabase.rpc('record_clock_photo', {
+      p_kind: kind,
+      p_shift_id: shiftId,
+      p_assignment_id: assignmentId,
+      p_photo_path: photoPath,
+    })
+    if (error) throw error
+    return { id: data, status: 'photo' }
+  } catch (err) {
+    console.warn('Clock photo could not be recorded', err)
+    return null
+  }
+}

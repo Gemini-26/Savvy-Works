@@ -25,6 +25,7 @@ export default function SelectTeamModal({
   onConfirm, onClose, busy, existing = null, allowFace = false,
   heading = null, intro = null, confirmLabel = null, busyLabel = null,
   disabledIds = null, hiddenIds = null, requireSelection = false, confirmDisabled = false, children = null,
+  casualOnly = false,
 }) {
   const editing = existing !== null
   const [members, setMembers] = useState([])
@@ -41,6 +42,16 @@ export default function SelectTeamModal({
   const [faces, setFaces] = useState({})               // teamMemberId -> capture from the camera
 
   useEffect(() => {
+    // "Clock-in Casual": every casual ever added (they're kept inactive), to
+    // pick again, newest first.
+    if (casualOnly) {
+      fetchTeamMembers(null)
+        .then(all => setMembers(all.filter(m => m.is_casual)
+          .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))))
+        .catch(err => setError(err.message || 'Failed to load casuals'))
+        .finally(() => setLoading(false))
+      return
+    }
     // Team members with their own log-in are still team members: they're
     // picked here by their (switched-off) team member record, so the clock-in
     // lands in the same On-Site Log their profile shows.
@@ -171,6 +182,8 @@ export default function SelectTeamModal({
 
           {loading ? (
             <p className="text-sm text-gray-400">Loading team members…</p>
+          ) : members.length === 0 && casualOnly ? (
+            <p className="text-sm text-gray-400">No casuals yet. Add one below.</p>
           ) : members.length === 0 ? (
             <p className="text-sm text-gray-400">No team members registered yet. Ask your admin to add them under Active Team Members.</p>
           ) : (
@@ -249,7 +262,7 @@ export default function SelectTeamModal({
               onClick={() => setAddingCasual(true)}
               className="flex items-center gap-1.5 text-sm font-semibold text-blue-600 pt-1"
             >
-              <span className="text-lg leading-none">+</span> Add daily casual
+              <span className="text-lg leading-none">+</span> {casualOnly ? 'Add a new casual' : 'Add daily casual'}
             </button>
           )}
 

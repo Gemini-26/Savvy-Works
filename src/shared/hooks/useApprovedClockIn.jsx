@@ -13,8 +13,10 @@ import ApprovedClockInFlow from '../components/ApprovedClockInFlow'
 //   return <>{…}{approvalDialog}</>
 export function useApprovedClockIn() {
   const [pending, setPending] = useState(null)     // { resolve }
-  const startApprovedClockIn = useCallback(() => new Promise(resolve => setPending({ resolve })), [])
+  // { selfie }: a photo already taken (e.g. by the face check), so the flow
+  // doesn't ask for another one.
+  const startApprovedClockIn = useCallback((opts = {}) => new Promise(resolve => setPending({ resolve, selfie: opts.selfie || null })), [])
   const finish = shiftId => { pending?.resolve(shiftId); setPending(null) }
-  const approvalDialog = pending ? <ApprovedClockInFlow onDone={finish} onClose={() => finish(null)} /> : null
+  const approvalDialog = pending ? <ApprovedClockInFlow initialSelfie={pending.selfie} onDone={finish} onClose={() => finish(null)} /> : null
   return { startApprovedClockIn, approvalDialog }
 }

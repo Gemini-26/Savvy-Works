@@ -30,11 +30,11 @@ function Shell({ title, onClose, onBack, children }) {
 }
 
 // The team member's clock-in steps (see useApprovedClockIn).
-export default function ApprovedClockInFlow({ onDone, onClose }) {
+export default function ApprovedClockInFlow({ initialSelfie = null, onDone, onClose }) {
   const { profile } = useCurrentUser()
   const [step, setStep] = useState('loading')   // loading | selfie | leader | sending | waiting | rejected | code
   const [request, setRequest] = useState(null)
-  const [selfie, setSelfie] = useState(null)
+  const [selfie, setSelfie] = useState(initialSelfie)
   const [leaders, setLeaders] = useState(null)
   const [query, setQuery] = useState('')
   const [error, setError] = useState(null)
@@ -44,17 +44,19 @@ export default function ApprovedClockInFlow({ onDone, onClose }) {
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose })
 
-  // Resume an earlier request, if there is one.
+  // Resume an earlier request, if there is one. A selfie handed in (from the
+  // face check) skips straight to picking the Team Leader.
+  const firstStep = initialSelfie ? 'leader' : 'selfie'
   useEffect(() => {
     if (!profile?.id) return
     fetchMyOpenRequest(profile.id)
       .then(r => {
         if (r?.status === 'approved') { setRequest(r); setStep('code') }
         else if (r?.status === 'pending') { setRequest(r); setStep('waiting') }
-        else { if (r?.status === 'rejected') setLastRejected(r); setStep('selfie') }
+        else { if (r?.status === 'rejected') setLastRejected(r); setStep(firstStep) }
       })
-      .catch(() => setStep('selfie'))
-  }, [profile?.id])
+      .catch(() => setStep(firstStep))
+  }, [profile?.id, firstStep])
 
   useEffect(() => {
     if (step === 'leader' && !leaders) fetchTeamLeaders(profile?.id).then(setLeaders).catch(err => setError(err.message))

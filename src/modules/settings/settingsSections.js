@@ -321,6 +321,7 @@ export const SECTIONS = [
       'technicianApp.userClockInLeaders', 'technicianApp.userClockOutLeaders',
       'technicianApp.clockNoticeOn', 'technicianApp.clockNotice',
       'technicianApp.leaderCodeOn', 'technicianApp.leaderCodeDistance',
+      'technicianApp.clockMethod', 'technicianApp.casualClockInRoles',
     ],
     groups: [
       {
@@ -330,6 +331,24 @@ export const SECTIONS = [
             key: 'technicianApp.clockButtonRoles', label: 'Who gets the clock button', type: 'checks',
             options: [['admin', 'Admins'], ['technician', 'Technicians'], ['viewer', 'Office (viewers)']],
             help: 'Untick a role to hide the floating clock button from them. They then cannot clock themselves in from the app, so leave Technicians ticked unless someone else clocks them in.',
+          },
+        ],
+      },
+      {
+        title: 'How people clock in — facial recognition or photo',
+        fields: [
+          {
+            key: 'technicianApp.clockMethod.admin', label: 'Admins', type: 'select',
+            options: [['face', 'Facial recognition (matched to their face on file)'], ['photo', 'Photo only (a selfie, nothing matched)']],
+          },
+          {
+            key: 'technicianApp.clockMethod.technician', label: 'Technicians (Team Leaders and office)', type: 'select',
+            options: [['face', 'Facial recognition (matched to their face on file)'], ['photo', 'Photo only (a selfie, nothing matched)']],
+          },
+          {
+            key: 'technicianApp.clockMethod.teamMember', label: 'Team members (with a log-in)', type: 'select',
+            options: [['face', 'Facial recognition (matched to their face on file)'], ['photo', 'Photo only (a selfie, nothing matched)']],
+            help: 'Used for their own clock-in and clock-out, on the clock button, the profile pages, the Team Member app and on-site clock-ins. Facial recognition asks first-timers to set up their face, then matches it every time (a mismatch is flagged, never blocked). Photo only keeps a selfie for the office to look at. Team members still need their Team Leader\'s approval when that is switched on. Photos and face results show on Clock-in Review.',
           },
         ],
       },
@@ -358,6 +377,16 @@ export const SECTIONS = [
             key: 'technicianApp.clockAssistants', label: 'Assistants a technician sees', type: 'select',
             options: [['all', 'Everyone'], ['own', 'Ones they clocked in']],
             help: 'Assistants / Labourers / Painters / Tilers: team members, and users who used to be team members. "Ones they clocked in" hides people other technicians clocked in.',
+          },
+        ],
+      },
+      {
+        title: 'Clocking in casuals',
+        fields: [
+          {
+            key: 'technicianApp.casualClockInRoles', label: 'Who can clock in casuals', type: 'checks',
+            options: [['admin', 'Admins'], ['technician', 'Technicians (Team Leaders)'], ['teamMember', 'Team members (with a log-in)']],
+            help: 'Shows "Clock-in Casual" on the clock button (and on the Team Member app\'s home). They pick a casual from the list or add a new one, take their photo and pick the job. They can also clock out the casuals they clocked in. This works even when they may not clock in other team members.',
           },
         ],
       },

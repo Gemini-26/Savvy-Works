@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Clock, X, MapPin, MapPinOff, UserPlus, Truck, Users, QrCode } from 'lucide-react'
+import { Clock, X, MapPin, MapPinOff, UserPlus, Truck, Users, QrCode, HardHat } from 'lucide-react'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useLocationTracking } from '../../hooks/useLocationTracking'
 import { fetchActiveShift, clockInForWork, clockOutForWork, onWorkShiftChange, fetchClockedInUsers, clockOutUserForWork } from '../services/workShiftService'
 import { fetchOpenTeamShifts, clockInTeamMembers, clockOutTeamMember, onTeamShiftChange } from '../services/teamShiftService'
-import { useFaceCheck } from '../hooks/useFaceCheck'
+import { useClockProof } from '../hooks/useClockProof'
 import { fetchFaceEnrolment } from '../services/faceService'
 import { preloadFaceEngine } from '../utils/faceEngine'
 import SelectTeamModal from '../../modules/technician/components/SelectTeamModal'
@@ -14,7 +14,7 @@ import { useFloatingBubble } from '../hooks/useFloatingBubble'
 import ClockedInColumns from './ClockedInColumns'
 import ClockInNotice from './ClockInNotice'
 import { useSettings } from '../../modules/settings/settingsStore'
-import { teamClockRules, canClockOutTeamShift, userClockRules, canClockOutUserShift } from '../utils/teamClockRules'
+import { canClockInCasuals, isOwnCasualShift, teamClockRules, canClockOutTeamShift, userClockRules, canClockOutUserShift } from '../utils/teamClockRules'
 import LeaderCodeModal from './LeaderCodeModal'
 import { useLeaderCheck } from '../hooks/useLeaderCheck'
 import { useApprovedClockIn } from '../hooks/useApprovedClockIn'
@@ -131,6 +131,8 @@ export default function ClockBubble() {
   const seeAllAssistants = isAdmin || techView.clockAssistants !== 'own'
   // What they may do to team members (General Settings › Clock-in Button).
   const teamRules = teamClockRules(profile, isAdmin, techView)
+  // "Clock-in Casual" (General Settings › Clock-in Button › Who can clock in casuals).
+  const mayClockCasuals = canClockInCasuals(profile, techView)
   // ...and to other users (people with a login) — Team Leaders only.
   const userRules = userClockRules(profile, isAdmin, techView)
 
@@ -163,7 +165,7 @@ export default function ClockBubble() {
       clockIn: t.clock_in,
       place: (t.mode === 'drop_off' || t.site_label) ? `${t.mode === 'drop_off' ? 'Drop-off' : 'Job'}${t.site_label ? `: ${t.site_label}` : ''}` : null,
       teamShift: t,
-      canClockOut: canClockOutTeamShift(teamRules, t, profile?.id),
+      canClockOut: canClockOutTeamShift(teamRules, t, profile?.id) || isOwnCasualShift(t, profile?.id, mayClockCasuals),
     })
   }
   assistants.sort((a, b) => new Date(a.clockIn) - new Date(b.clockIn))
@@ -177,7 +179,7 @@ export default function ClockBubble() {
   }, [ticking])
 
   const location = useLocationTracking(shift?.id ?? null)
-  const { askFace, recordFace, faceDialog } = useFaceCheck()
+  const { method: clockMethod, askProof, recordProof, askApprovedClockInProof, proofDialog } = useClockProof()
   const { askLeaderCode, recordLeaderCheck, leaderDialog } = useLeaderCheck()
   // Workers scan their Team Leader's code; Team Leaders show theirs
   // (General Settings › Clock-in Button › Leader code).
@@ -209,7 +211,11 @@ export default function ClockBubble() {
   async function handleClockIn() {
     if (needCode) {
       // Selfie -> pick Team Leader -> approved -> code. Clocked in only at the end.
-      const shiftId = await startApprovedClockIn()
+      // With facial recognition the face check comes first; its picture is the selfie.
+      const pre = await askApprovedClockInProof()
+      if (!pre) return
+      const shiftId = await startApprovedClockIn({ selfie: pre.face?.photo })
+      if (shiftId && pre.face) recordProof('shift_in', { method: 'face', face: pre.face }, { shiftId })
       if (shiftId) {
         setShift(await fetchActiveShift(profile.id))
         setNow(Date.now())
@@ -220,14 +226,14 @@ export default function ClockBubble() {
     try {
       // Start the GPS now so it's ready by the time they've scanned.
       const fix = needCode ? getCurrentFix() : null
-      const face = await askFace('shift_in')
+      const face = await askProof('shift_in')
       if (!face) return
       const proof = needCode ? await askLeaderCode() : null
       if (needCode && !proof) return
       const s = await clockInForWork(profile.id)
       setShift(s)
       setNow(Date.now())
-      recordFace('shift_in', face, { shiftId: s.id })
+      recordProof('shift_in', face, { shiftId: s.id })
       if (needCode) recordLeaderCheck(s.id, 'in', proof, fix)
     } finally {
       setBusy(false)
@@ -238,15 +244,16 @@ export default function ClockBubble() {
     setBusy(true)
     try {
       const fix = needCode ? getCurrentFix() : null
-      // Team members take a plain selfie (no face matching); everyone else
-      // the usual face check.
-      const outSelfie = needCode ? await askClockOutSelfie() : null
-      if (needCode && !outSelfie) return
-      const face = needCode ? null : await askFace('shift_out')
-      if (!needCode && !face) return
+      // Team members on "Photo only" keep their clock-out selfie on the shift;
+      // everyone else proves it the way General Settings › Clock-in Button says.
+      const selfieOut = needCode && clockMethod === 'photo'
+      const outSelfie = selfieOut ? await askClockOutSelfie() : null
+      if (selfieOut && !outSelfie) return
+      const face = selfieOut ? null : await askProof('shift_out')
+      if (!selfieOut && !face) return
       await clockOutForWork(shift.id)
-      if (needCode) setClockOutSelfie(shift.id, outSelfie).catch(() => {})
-      else recordFace('shift_out', face, { shiftId: shift.id })
+      if (selfieOut) setClockOutSelfie(shift.id, outSelfie).catch(() => {})
+      else recordProof('shift_out', face, { shiftId: shift.id })
       if (needCode) recordLeaderCheck(shift.id, 'out', { method: 'none' }, fix, { quiet: true })
       setShift(null)
       setOpen(false)
@@ -271,6 +278,7 @@ export default function ClockBubble() {
 
   async function handleTeamClockIn(ids, _faceChecks, people = []) {
     const dropOff = teamModal === 'dropoff'
+    const casual = teamModal === 'casual'
     if (!teamJob) {
       setTeamError(dropOff
         ? 'Pick or type the job site you are dropping them at.'
@@ -292,7 +300,7 @@ export default function ClockBubble() {
       await Promise.all(shifts.map(s => setTeamShiftSelfie(s.id, 'in', paths[s.teamMemberId]).catch(() => {})))
       if (done.length > 0) {
         const where = ` ${dropOff ? 'at' : 'on'} ${teamJob.job_ref || teamJob.site_text || 'the job'}`
-        const who = `${done.length} team member${done.length === 1 ? '' : 's'}`
+        const who = `${done.length} ${casual ? 'casual' : 'team member'}${done.length === 1 ? '' : 's'}`
         setTeamNote(failed.length > 0
           ? { tone: 'amber', text: `${who} clocked in${where}. ${failed.length} could not be: ${failed[0].message}.` }
           : { tone: 'green', text: `${who} clocked in${where}.` })
@@ -459,7 +467,7 @@ export default function ClockBubble() {
 
           {/* Team members have no login, so the person holding the phone
               clocks them in and out. */}
-          {(teamRules.canClockIn || teamNote) && (
+          {(teamRules.canClockIn || mayClockCasuals || teamNote) && (
           <div className="mt-3 pt-3 border-t border-gray-100 space-y-2">
             <span className="block text-xs font-bold text-gray-900 uppercase tracking-wide">Team</span>
             {teamRules.canClockIn && (
@@ -479,6 +487,15 @@ export default function ClockBubble() {
                   <Truck size={14} /> Drop-off and clock-in Team member
                 </button>
               </>
+            )}
+            {mayClockCasuals && (
+              <button
+                type="button"
+                onClick={() => withNotice(() => openTeamModal('casual'))}
+                className="w-full flex items-center justify-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold py-2 rounded-lg"
+              >
+                <HardHat size={14} /> Clock-in Casual
+              </button>
             )}
             {teamNote && (
               <p className={`text-[11px] ${teamNote.tone === 'green' ? 'text-emerald-700' : 'text-amber-700'}`}>{teamNote.text}</p>
@@ -541,13 +558,16 @@ export default function ClockBubble() {
 
       {teamModal && (
         <SelectTeamModal
-          heading={teamModal === 'dropoff' ? 'Drop-off and clock-in' : 'Clock-in Team member'}
+          heading={teamModal === 'dropoff' ? 'Drop-off and clock-in' : teamModal === 'casual' ? 'Clock-in Casual' : 'Clock-in Team member'}
           intro={teamModal === 'dropoff'
             ? 'Pick who you are dropping off, and the job site below (or add one that is not listed). They are clocked in at that site from now.'
-            : 'Pick who is with you, and the job number they are working on below (or add one that is not listed). They are clocked in from now until they are clocked out.'}
+            : teamModal === 'casual'
+              ? 'Pick the casual (or add a new one), and the job number they are working on below. They are clocked in from now until they are clocked out.'
+              : 'Pick who is with you, and the job number they are working on below (or add one that is not listed). They are clocked in from now until they are clocked out.'}
+          casualOnly={teamModal === 'casual'}
           confirmLabel={n => (n > 0
-            ? `${teamModal === 'dropoff' ? 'Drop off & clock in' : 'Clock in'} ${n} team member${n === 1 ? '' : 's'}`
-            : 'Pick a team member')}
+            ? `${teamModal === 'dropoff' ? 'Drop off & clock in' : 'Clock in'} ${n} ${teamModal === 'casual' ? 'casual' : 'team member'}${n === 1 ? '' : 's'}`
+            : teamModal === 'casual' ? 'Pick a casual' : 'Pick a team member')}
           busyLabel="Clocking in…"
           busy={teamBusy}
           disabledIds={pickerDisabledIds}
@@ -568,7 +588,7 @@ export default function ClockBubble() {
           )}
         </SelectTeamModal>
       )}
-      {faceDialog}
+      {proofDialog}
       {leaderDialog}
       {approvalDialog}
       {clockOutSelfieDialog}

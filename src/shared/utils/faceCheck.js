@@ -6,6 +6,7 @@ export const FACE_STATUS = {
   mismatch:     { tone: 'amber', label: "Face didn't match" },
   skipped:      { tone: 'amber', label: 'Face check skipped' },
   not_enrolled: { tone: 'gray',  label: 'No face on file yet' },
+  photo:        { tone: 'gray',  label: 'Photo (no face matching)' },
 }
 
 export const FACE_KIND_LABEL = {

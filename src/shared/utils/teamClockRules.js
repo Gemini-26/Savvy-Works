@@ -65,3 +65,20 @@ export function canClockOutUserShift(rules, shift, profileId) {
   if (rules.clockOut === 'own') return shift.clocked_in_by === profileId
   return false
 }
+
+// May this person clock in casuals ("Clock-in Casual")? General Settings ›
+// Clock-in Button › Who can clock in casuals. The database applies the same
+// rule (my_casual_clock_permission, migration 20261202100000), except that
+// admins are always allowed there; here an unticked "Admins" hides the button.
+export function canClockInCasuals(profile, techApp = {}) {
+  if (!profile?.id) return false
+  const roles = Array.isArray(techApp.casualClockInRoles) ? techApp.casualClockInRoles : ['admin', 'technician', 'teamMember']
+  const group = profile.role === 'admin' ? 'admin' : profile.former_team_member_id ? 'teamMember' : 'technician'
+  return roles.includes(group)
+}
+
+// A casual this person clocked in, which they may always clock out while they
+// may clock in casuals.
+export function isOwnCasualShift(shift, profileId, mayClockCasuals) {
+  return !!mayClockCasuals && !!profileId && !!shift?.team_members?.is_casual && shift.clocked_in_by === profileId
+}

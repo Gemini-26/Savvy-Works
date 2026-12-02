@@ -143,6 +143,14 @@ export const DEFAULT_SETTINGS = {
     // ── Clock-in Button tab ──
     // Roles that get the floating clock button at all.
     clockButtonRoles: ['admin', 'technician', 'viewer'],
+    // How each group proves it's them when they clock in or out (own day
+    // clock and on-site clock): 'face' = facial recognition, 'photo' = a
+    // selfie only. Technicians covers office viewers too; team members are
+    // users who used to be team members. Screen only (src/shared/utils/clockMethod.js).
+    clockMethod: { admin: 'face', technician: 'face', teamMember: 'photo' },
+    // Who gets "Clock-in Casual" ('admin' | 'technician' | 'teamMember').
+    // The database reads it too — keep in step with migration 20261202100000.
+    casualClockInRoles: ['admin', 'technician', 'teamMember'],
     // Leader code clock-in: workers (former team members) scan their Team
     // Leader's QR when they clock in; flag only. The database reads these —
     // keep in step with leader_code_settings (migration 20261201100000).
