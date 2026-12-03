@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { MoreVertical } from 'lucide-react'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
@@ -7,6 +7,7 @@ import EmptyState from '../../../shared/components/EmptyState'
 import AssetHistoryModal from '../components/AssetHistoryModal'
 import EditAssetModal from '../components/EditAssetModal'
 import TechnicianAssetsPanel from '../components/TechnicianAssetsPanel'
+import VehiclesTab from '../components/vehicles/VehiclesTab'
 import PinDialog from '../components/PinDialog'
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import {
@@ -389,8 +390,12 @@ function ToolsInventoryTab() {
   )
 }
 
+const TABS = ['storeroom', 'tools_inventory', 'vehicles']
+
 export default function AssetsPage() {
-  const [tab, setTab] = useState('storeroom')
+  // ?tab=vehicles opens straight on a tab (links and notifications use it).
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState(TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'storeroom')
 
   return (
     <PageContainer>
@@ -409,9 +414,7 @@ export default function AssetsPage() {
 
       {tab === 'storeroom' && <StoreroomTab />}
       {tab === 'tools_inventory' && <ToolsInventoryTab />}
-      {tab === 'vehicles' && (
-        <EmptyState title="Vehicles coming soon" description="Vehicle tracking will live here — tools and inventory first." />
-      )}
+      {tab === 'vehicles' && <VehiclesTab />}
     </PageContainer>
   )
 }

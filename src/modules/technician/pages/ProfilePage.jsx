@@ -13,6 +13,7 @@ import ThemePicker from '../../../shared/components/ThemePicker'
 import AvatarUploader from '../../../shared/components/AvatarUploader'
 import { forgetThisDevice } from '../../../shared/services/pushService'
 import PolicyCard from '../../policies/components/PolicyCard'
+import VehicleProfileCard from '../../items/components/vehicles/VehicleProfileCard'
 import { formatTime, formatDateTime, formatDate, toDateStr } from '../../../shared/utils/formatDate'
 import { describeOnSiteCrew } from '../../../shared/utils/shiftSummary'
 import { useClockProof } from '../../../shared/hooks/useClockProof'
@@ -173,6 +174,8 @@ export default function ProfilePage({ profile, detailsOnly = false }) {
       </Link>
 
       <PolicyCard profile={profile} className="p-4" />
+
+      <VehicleProfileCard profile={profile} className="p-4" />
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
