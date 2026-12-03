@@ -9,11 +9,33 @@ import Avatar from '../../../shared/components/Avatar'
 import { fetchProfiles } from '../services/profileService'
 import { fetchConvertedUsers } from '../services/teamMembersService'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
+import { fetchKitSummaries, kitLink } from '../../items/services/kitSummaryService'
 
 const ROLE_COLORS = {
   admin:      'bg-purple-100 text-purple-700',
   technician: 'bg-blue-100 text-blue-700',
   viewer:     'bg-gray-100 text-gray-600',
+}
+
+// Three small links per person: tools, inventory and vehicle, each opening
+// that part of Active Assets › Tools & Inventory › {person}.
+function KitLinks({ kit, onOpen }) {
+  if (!kit) kit = { tools: 0, inventory: 0, vehicles: [] }
+  const link = (sub, text, muted) => (
+    <button type="button" onClick={e => { e.stopPropagation(); onOpen(sub) }}
+      className={`text-xs font-medium whitespace-nowrap hover:underline ${muted ? 'text-gray-400' : 'text-blue-600'}`}>
+      {text}
+    </button>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      {link('tools', `${kit.tools} tool${kit.tools === 1 ? '' : 's'}`, !kit.tools)}
+      <span className="text-gray-300">·</span>
+      {link('inventory', `${kit.inventory} inventory`, !kit.inventory)}
+      <span className="text-gray-300">·</span>
+      {link('vehicle', kit.vehicles.length ? kit.vehicles.map(v => v.registration).join(', ') : 'No vehicle', !kit.vehicles.length)}
+    </div>
+  )
 }
 
 export default function UsersPage({ activeOnly = true }) {
@@ -30,6 +52,12 @@ export default function UsersPage({ activeOnly = true }) {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   // Users who used to be team members are listed under Team Members instead.
   const [convertedCount, setConvertedCount] = useState(0)
+  // Each person's tools, inventory and vehicle (admins only), keyed by profile id.
+  const [kits, setKits] = useState({})
+  useEffect(() => {
+    if (!isAdmin || profiles.length === 0) return
+    fetchKitSummaries(profiles.map(p => p.id)).then(setKits).catch(() => setKits({}))
+  }, [isAdmin, profiles])
   useEffect(() => {
     fetchConvertedUsers(activeOnly).then(rows => setConvertedCount(rows.length)).catch(() => {})
   }, [activeOnly])
@@ -116,6 +144,7 @@ export default function UsersPage({ activeOnly = true }) {
               <tr className="text-xs font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-100 bg-gray-50">
                 <th className="text-left px-5 py-3">Name</th>
                 <th className="text-left px-5 py-3">Role</th>
+                {isAdmin && <th className="text-left px-5 py-3">Tools, inventory and vehicle</th>}
                 <th className="text-left px-5 py-3">Email</th>
                 <th className="text-left px-5 py-3">Phone</th>
                 <th className="text-left px-5 py-3">Status</th>
@@ -139,6 +168,11 @@ export default function UsersPage({ activeOnly = true }) {
                       {p.role}
                     </span>
                   </td>
+                  {isAdmin && (
+                    <td className="px-5 py-3">
+                      <KitLinks kit={kits[p.id]} onOpen={sub => navigate(kitLink(p.id, sub))} />
+                    </td>
+                  )}
                   <td className="px-5 py-3 text-gray-600">{p.email || '—'}</td>
                   <td className="px-5 py-3 text-gray-600">{p.phone || '—'}</td>
                   <td className="px-5 py-3">

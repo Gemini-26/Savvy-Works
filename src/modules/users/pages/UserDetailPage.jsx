@@ -7,6 +7,7 @@ import Avatar from '../../../shared/components/Avatar'
 import AvatarUploader from '../../../shared/components/AvatarUploader'
 import { History } from 'lucide-react'
 import TeamMemberLogSections from '../components/TeamMemberLogSections'
+import PersonKitCard from '../../items/components/PersonKitCard'
 import { fetchTeamMember } from '../services/teamMembersService'
 
 const ROLES  = ['technician', 'admin', 'viewer']
@@ -317,6 +318,8 @@ export default function UserDetailPage() {
 
         </div>
       </form>
+
+      {isAdmin && <PersonKitCard profileId={id} name={form.full_name} />}
 
       {formerTeamMember && (
         <section className="mt-8">

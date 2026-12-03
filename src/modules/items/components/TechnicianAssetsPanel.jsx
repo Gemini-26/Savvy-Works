@@ -7,6 +7,7 @@ import AddListItemModal from './AddListItemModal'
 import DuplicateListModal from './DuplicateListModal'
 import PinDialog from './PinDialog'
 import EditAssetModal from './EditAssetModal'
+import DriverVehiclePanel from './vehicles/DriverVehiclePanel'
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import { useAssetCategories } from '../hooks/useAssetCategories'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
@@ -318,8 +319,8 @@ function ListTypeTab({ technician, listType, technicians, categories, adminProfi
   )
 }
 
-export default function TechnicianAssetsPanel({ technician, technicians, adminProfile, onBack }) {
-  const [subTab, setSubTab] = useState('tools')
+export default function TechnicianAssetsPanel({ technician, technicians, adminProfile, onBack, initialSubTab = 'tools' }) {
+  const [subTab, setSubTab] = useState(['tools', 'inventory', 'vehicle'].includes(initialSubTab) ? initialSubTab : 'tools')
   const [totalLiability, setTotalLiability] = useState(null)
   const { categories } = useAssetCategories()
 
@@ -356,9 +357,7 @@ export default function TechnicianAssetsPanel({ technician, technicians, adminPr
       </div>
 
       {subTab === 'vehicle' ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-6 text-center">
-          <p className="text-sm font-medium text-gray-700">Vehicle assignment coming soon</p>
-        </div>
+        <DriverVehiclePanel person={technician} />
       ) : (
         <ListTypeTab technician={technician} listType={subTab} technicians={technicians} categories={categories} adminProfile={adminProfile} onListsChanged={refreshTotalLiability} />
       )}

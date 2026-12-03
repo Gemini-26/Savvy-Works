@@ -18,6 +18,7 @@ import {
 } from '../services/assetService'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { getCurrentProfile } from '../../../services/authService'
+import { fetchProfile } from '../../users/services/profileService'
 
 function AssignDialog({ asset, technicians, onCancel, onConfirm, saving }) {
   const [technicianId, setTechnicianId] = useState('')
@@ -341,6 +342,11 @@ function StoreroomTab() {
 }
 
 function ToolsInventoryTab() {
+  // ?tech=<profile id>&sub=tools|inventory|vehicle opens one person straight
+  // away (the links on Active Users and on a user's profile use it).
+  const [searchParams] = useSearchParams()
+  const techParam = searchParams.get('tech')
+  const subParam = searchParams.get('sub') || 'tools'
   const [technicians, setTechnicians] = useState([])
   const [selected, setSelected] = useState(null)
   const [adminProfile, setAdminProfile] = useState(null)
@@ -351,7 +357,14 @@ function ToolsInventoryTab() {
   useEffect(() => {
     setLoading(true)
     Promise.all([fetchTechnicians(), getCurrentProfile().catch(() => null), fetchTechnicianLiabilityTotals()])
-      .then(([techs, profile, totals]) => { setTechnicians(techs); setAdminProfile(profile); setLiabilityTotals(totals) })
+      .then(async ([techs, profile, totals]) => {
+        setTechnicians(techs); setAdminProfile(profile); setLiabilityTotals(totals)
+        if (techParam) {
+          // Not only technicians: an admin can drive a vehicle or hold a list too.
+          const person = techs.find(t => t.id === techParam) || await fetchProfile(techParam).catch(() => null)
+          if (person) setSelected({ id: person.id, full_name: person.full_name })
+        }
+      })
       .catch(err => setError(err.message || 'Failed to load technicians'))
       .finally(() => setLoading(false))
   }, [])
@@ -365,6 +378,7 @@ function ToolsInventoryTab() {
         technician={selected}
         technicians={technicians}
         adminProfile={adminProfile}
+        initialSubTab={selected.id === techParam ? subParam : 'tools'}
         onBack={() => setSelected(null)}
       />
     )

@@ -83,7 +83,7 @@ function CheckRow({ check, onOpen }) {
   )
 }
 
-function VehicleDetail({ vehicle, drivers, onBack, onChanged }) {
+export function VehicleDetail({ vehicle, drivers, onBack, onChanged, backLabel = 'All vehicles' }) {
   const [view, setView] = useState('history') // history | new | check
   const [checks, setChecks] = useState([])
   const [openCheck, setOpenCheck] = useState(null)
@@ -122,7 +122,7 @@ function VehicleDetail({ vehicle, drivers, onBack, onChanged }) {
   return (
     <div className="space-y-4">
       <button onClick={onBack} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
-        <ArrowLeft size={16} /> All vehicles
+        <ArrowLeft size={16} /> {backLabel}
       </button>
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-start justify-between gap-3 flex-wrap">
