@@ -17,9 +17,136 @@
         }
       } catch (e) {}
     </script>
+    <style>
+      /* Start-up screen: shown until React replaces it, and the "could not
+         start" message below. Plain CSS because the app's own styles may be
+         what failed to load. */
+      #boot { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #0f172a; text-align: center; }
+      html[data-theme] #boot { background: #0b1220; color: #e2e8f0; }
+      html[data-theme='daylight'] #boot { background: #f8fafc; color: #0f172a; }
+      #boot .boot-spin { width: 36px; height: 36px; margin: 0 auto 14px; border: 4px solid rgba(204, 37, 37, 0.2); border-top-color: #CC2525; border-radius: 50%; animation: boot-spin 0.9s linear infinite; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      #boot .boot-card { max-width: 380px; }
+      #boot h1 { font-size: 20px; margin: 0 0 10px; }
+      #boot p { font-size: 15px; line-height: 1.5; margin: 0 0 12px; }
+      #boot ol { text-align: left; font-size: 15px; line-height: 1.5; margin: 0 0 16px; padding-left: 22px; }
+      #boot button { font: inherit; font-weight: 600; font-size: 16px; color: #fff; background: #CC2525; border: 0; border-radius: 10px; padding: 12px 22px; width: 100%; }
+      #boot .boot-detail { font-size: 12px; opacity: 0.6; margin-top: 16px; word-break: break-word; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot"><div><div class="boot-spin"></div><p>Loading Savvy Works…</p></div></div></div>
+    <script>
+      // If the app never starts (or crashes) the phone would otherwise show a
+      // blank white page with no clue why. This watches for that and says what
+      // to do. Deliberately old-style JavaScript (no arrows, no let/const) so it
+      // still runs on the out-of-date phone browsers it is here to explain.
+      (function () {
+        var START_TIMEOUT_MS = 15000
+        // Vite builds for Chrome 111+ (its "baseline-widely-available" target).
+        // An older Android System WebView may fail to run the app; it is only
+        // blamed once the app has actually failed to start.
+        var MIN_CHROME = 111
+        var shown = false
+        var lastError = ''
+
+        function chromeVersion() {
+          var m = /Chrome\/(\d+)/.exec(navigator.userAgent || '')
+          return m ? parseInt(m[1], 10) : 0
+        }
+
+        // Syntax the built app definitely uses; if this cannot even be read, the
+        // app cannot either.
+        function cannotReadAppCode() {
+          try { new Function('var a = null; a ??= {}; return a?.b ?? 1')(); return false } catch (e) { return true }
+        }
+
+        function webViewTooOld() {
+          var v = chromeVersion()
+          return (v > 0 && v < MIN_CHROME) || cannotReadAppCode()
+        }
+
+        // The loading spinner is still up: React has not drawn anything yet.
+        function stillLoading() {
+          return !shown && !!document.getElementById('boot')
+        }
+
+        // React draws over the spinner; if it later crashes it empties #root,
+        // which is the white screen. Errors that leave the app on screen are
+        // ignored.
+        function watchForCrash() {
+          setTimeout(function () {
+            var root = document.getElementById('root')
+            if (!shown && root && !document.getElementById('boot') && root.childNodes.length === 0) show('crash')
+          }, 3000)
+        }
+
+        function esc(text) {
+          return String(text).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] })
+        }
+
+        function show(kind) {
+          if (shown) return
+          shown = true
+          var title, body
+          if (kind === 'webview') {
+            title = 'This phone needs an update'
+            body = '<p>The part of Android that shows Savvy Works is out of date, so the app cannot start.</p>' +
+              '<ol><li>Open the <b>Play Store</b>.</li><li>Search for <b>Android System WebView</b> and tap <b>Update</b>.</li>' +
+              '<li>Do the same for <b>Google Chrome</b>.</li><li>Close Savvy Works completely and open it again.</li></ol>'
+          } else if (kind === 'offline') {
+            title = 'No internet connection'
+            body = '<p>Savvy Works needs the internet to open. Turn on mobile data or Wi-Fi, then try again.</p>'
+          } else if (kind === 'crash') {
+            title = 'Something went wrong'
+            body = '<p>Savvy Works hit a problem and stopped. Try again. If it keeps happening, send a screenshot of this screen to the office.</p>'
+          } else {
+            title = 'Savvy Works is taking too long to open'
+            body = '<p>The connection may be slow or dropping. Move to a spot with better signal or Wi-Fi, then try again.</p>'
+          }
+          var v = chromeVersion()
+          var detail = 'WebView ' + (v || 'unknown') + (lastError ? ' · ' + lastError : '')
+          var root = document.getElementById('root') || document.body
+          root.innerHTML = '<div id="boot"><div class="boot-card"><h1>' + title + '</h1>' + body +
+            '<button type="button" onclick="location.reload()">Try again</button>' +
+            '<div class="boot-detail">' + esc(detail) + '</div></div></div>'
+        }
+
+        function explainFailure() {
+          if (webViewTooOld()) return show('webview')
+          if (navigator.onLine === false) return show('offline')
+          show('slow')
+        }
+
+        // An old WebView cannot even read the app's code: say so straight away.
+        if (cannotReadAppCode()) {
+          lastError = 'checked at start-up'
+          show('webview')
+          return
+        }
+
+        window.addEventListener('error', function (event) {
+          var target = event && event.target
+          // A script or style file that could not be downloaded.
+          if (target && target !== window && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            lastError = 'could not load ' + (target.src || target.href || 'a file')
+            if (stillLoading()) explainFailure()
+            return
+          }
+          lastError = (event && event.message) || 'error'
+          if (stillLoading() && /SyntaxError|Unexpected token|Unexpected identifier/i.test(lastError)) return show('webview')
+          watchForCrash()
+        }, true)
+
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason
+          lastError = (reason && (reason.message || String(reason))) || 'error'
+          watchForCrash()
+        })
+
+        setTimeout(function () { if (stillLoading()) explainFailure() }, START_TIMEOUT_MS)
+      })()
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
