@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { loadFaceEngine, detectFace, describeFace, createBlinkDetector, snapshotJpeg } from '../utils/faceEngine'
+import CameraBlockedHelp from './CameraBlockedHelp'
+import { isCameraBlocked } from '../utils/camera'
 
 const ENROL_SAMPLES = 3
 const SAMPLE_GAP_MS = 500
@@ -34,6 +36,16 @@ export default function FaceCaptureModal({ mode = 'verify', title, subtitle, all
   const [problem, setProblem] = useState(null)      // { reason, text }
   const [canBypassBlink, setCanBypassBlink] = useState(false)
   const [canSkip, setCanSkip] = useState(false)
+  const [attempt, setAttempt] = useState(0)          // bumped to reopen the camera
+
+  function retryCamera() {
+    setProblem(null)
+    setStage('starting')
+    setHint('')
+    setFaceOk(false)
+    setProgress(0)
+    setAttempt(n => n + 1)
+  }
 
   useEffect(() => {
     callbacks.current = { onResult }
@@ -65,7 +77,7 @@ export default function FaceCaptureModal({ mode = 'verify', title, subtitle, all
           audio: false,
         })
       } catch (err) {
-        const blocked = err?.name === 'NotAllowedError' || err?.name === 'SecurityError'
+        const blocked = isCameraBlocked(err)
         return fail(
           blocked ? 'camera_denied' : 'no_camera',
           blocked
@@ -158,7 +170,7 @@ export default function FaceCaptureModal({ mode = 'verify', title, subtitle, all
       stopped = true
       stopCamera()
     }
-  }, [mode])
+  }, [mode, attempt])
 
   const ring = problem ? 'ring-gray-200' : faceOk ? 'ring-green-500' : 'ring-gray-300'
 
@@ -187,7 +199,9 @@ export default function FaceCaptureModal({ mode = 'verify', title, subtitle, all
 
           {problem ? (
             <div className="space-y-3">
-              <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{problem.text}</p>
+              {problem.reason === 'camera_denied'
+                ? <CameraBlockedHelp onRetry={retryCamera} compact />
+                : <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{problem.text}</p>}
               <div className="flex gap-2">
                 {allowSkip && (
                   <button

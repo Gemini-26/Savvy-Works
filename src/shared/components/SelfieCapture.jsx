@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, RotateCcw, RefreshCw } from 'lucide-react'
+import CameraBlockedHelp from './CameraBlockedHelp'
+import { isCameraBlocked } from '../utils/camera'
 
 // A plain photo (no face matching): the front camera for a selfie, or the
 // back camera (facing="environment") for a Team Leader photographing someone.
@@ -11,6 +13,7 @@ export default function SelfieCapture({ onChange, facing: initialFacing = 'user'
   const streamRef = useRef(null)
   const [photoUrl, setPhotoUrl] = useState(null)
   const [problem, setProblem] = useState(null)
+  const [blocked, setBlocked] = useState(false)
   const [ready, setReady] = useState(false)
   const [retake, setRetake] = useState(0)
 
@@ -36,8 +39,11 @@ export default function SelfieCapture({ onChange, facing: initialFacing = 'user'
           setReady(true)
         }
       } catch (err) {
-        setProblem(err?.name === 'NotAllowedError'
-          ? 'Camera blocked. Allow the camera for Savvy Works in your phone settings, then try again.'
+        if (stopped) return
+        const isBlocked = isCameraBlocked(err)
+        setBlocked(isBlocked)
+        setProblem(isBlocked
+          ? 'Camera blocked'
           : 'The camera could not be opened. Close other camera apps and try again.')
       }
     }
@@ -77,6 +83,7 @@ export default function SelfieCapture({ onChange, facing: initialFacing = 'user'
     setPhotoUrl(null)
     onChange(null)
     setProblem(null)
+    setBlocked(false)
     setRetake(n => n + 1)
   }
 
@@ -95,6 +102,8 @@ export default function SelfieCapture({ onChange, facing: initialFacing = 'user'
         <button type="button" onClick={again} className="w-full flex items-center justify-center gap-2 border border-gray-300 text-gray-700 text-sm font-semibold py-2 rounded-lg">
           <RotateCcw size={15} /> Take it again
         </button>
+      ) : blocked ? (
+        <CameraBlockedHelp onRetry={again} compact />
       ) : problem ? (
         <button type="button" onClick={again} className="w-full flex items-center justify-center gap-2 border border-gray-300 text-gray-700 text-sm font-semibold py-2 rounded-lg">
           <RotateCcw size={15} /> Try the camera again

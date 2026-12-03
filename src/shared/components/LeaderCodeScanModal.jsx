@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Keyboard, Camera } from 'lucide-react'
 import { createQrReader, tokenFromQr } from '../utils/qr'
+import CameraBlockedHelp from './CameraBlockedHelp'
+import { isCameraBlocked } from '../utils/camera'
 
 const SCAN_EVERY_MS = 250
 
@@ -16,6 +18,15 @@ export default function LeaderCodeScanModal({ onResult, onSkip, onClose, title, 
   const callbacks = useRef({ onResult })
   const [mode, setMode] = useState('scan')         // scan | type
   const [cameraProblem, setCameraProblem] = useState(null)
+  const [cameraBlocked, setCameraBlocked] = useState(false)
+  const [attempt, setAttempt] = useState(0)        // bumped to reopen the camera
+
+  function retryCamera() {
+    setCameraProblem(null)
+    setCameraBlocked(false)
+    setWrongQr(false)
+    setAttempt(n => n + 1)
+  }
   const [typed, setTyped] = useState('')
   const [wrongQr, setWrongQr] = useState(false)
 
@@ -40,8 +51,13 @@ export default function LeaderCodeScanModal({ onResult, onSkip, onClose, title, 
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         })
-      } catch {
-        if (!stopped) setCameraProblem('The camera is blocked. Allow the camera for Savvy Works, or type the code instead.')
+      } catch (err) {
+        if (stopped) return
+        const blocked = isCameraBlocked(err)
+        setCameraBlocked(blocked)
+        setCameraProblem(blocked
+          ? 'The camera is blocked. Allow the camera for Savvy Works, or type the code instead.'
+          : 'The camera could not be opened. Close other camera apps and try again, or type the code instead.')
         return
       }
       if (stopped) { stream.getTracks().forEach(t => t.stop()); return }
@@ -80,7 +96,7 @@ export default function LeaderCodeScanModal({ onResult, onSkip, onClose, title, 
       clearTimeout(timer)
       stream?.getTracks().forEach(t => t.stop())
     }
-  }, [mode])
+  }, [mode, attempt])
 
   const digits = typed.replace(/\D/g, '').slice(0, 4)
 
@@ -100,7 +116,9 @@ export default function LeaderCodeScanModal({ onResult, onSkip, onClose, title, 
               <p className="text-sm text-gray-600">
                 {hint || <>Ask your Team Leader to open <b>My clock-in code</b> on their clock button, then point your camera at it.</>}
               </p>
-              {cameraProblem ? (
+              {cameraBlocked ? (
+                <CameraBlockedHelp onRetry={retryCamera} compact />
+              ) : cameraProblem ? (
                 <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm px-3 py-2 rounded">{cameraProblem}</div>
               ) : (
                 <div className="relative w-full aspect-square rounded-xl overflow-hidden" style={{ background: '#000' }}>
