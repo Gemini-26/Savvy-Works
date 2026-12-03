@@ -301,7 +301,7 @@ export const SECTIONS = [
         title: 'Bottom tabs',
         fields: [
           { key: 'technicianApp.showSchedule', label: 'Schedule tab', type: 'toggle' },
-          { key: 'technicianApp.showTools',    label: 'My Tools tab', type: 'toggle' },
+          { key: 'technicianApp.showTools',    label: 'Tools & Vehicle tab', type: 'toggle' },
         ],
       },
     ],

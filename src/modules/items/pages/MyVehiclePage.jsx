@@ -7,7 +7,8 @@ import { CHECK_EVERY_DAYS, daysSince, formatCheckDate } from '../vehicleChecklis
 
 // Profile › My Vehicle: a driver sees their vehicle, every check done on
 // it while they were the driver, and signs the ones waiting for them.
-export default function MyVehiclePage({ profile }) {
+// `embedded`: shown as the Vehicle tab of a technician's Tools & Vehicle page.
+export default function MyVehiclePage({ profile, embedded = false }) {
   const [vehicles, setVehicles] = useState([])
   const [checks, setChecks] = useState([])
   const [openCheck, setOpenCheck] = useState(null)
@@ -36,7 +37,7 @@ export default function MyVehiclePage({ profile }) {
 
   if (openCheck) {
     return (
-      <div className="p-4 max-w-2xl mx-auto">
+      <div className={embedded ? '' : 'p-4 max-w-2xl mx-auto'}>
         <CheckView check={openCheck} onBack={() => setOpenCheck(null)}
           onSign={openCheck.driver_id === profile?.id ? async sig => {
             await signVehicleCheck(openCheck.id, sig)
@@ -49,11 +50,15 @@ export default function MyVehiclePage({ profile }) {
   const toSign = checks.filter(c => !c.driver_signed_at)
 
   return (
-    <div className="p-4 max-w-2xl mx-auto space-y-4">
-      <Link to="/profile" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
-        <ArrowLeft size={16} /> Profile
-      </Link>
-      <h1 className="text-lg font-bold text-gray-900">My Vehicle</h1>
+    <div className={embedded ? 'space-y-4' : 'p-4 max-w-2xl mx-auto space-y-4'}>
+      {!embedded && (
+        <>
+          <Link to="/profile" className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
+            <ArrowLeft size={16} /> Profile
+          </Link>
+          <h1 className="text-lg font-bold text-gray-900">My Vehicle</h1>
+        </>
+      )}
 
       {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{error}</div>}
       {justSigned && <div className="bg-green-50 border border-green-200 text-green-700 text-sm px-4 py-3 rounded-lg">Signed. Thank you.</div>}

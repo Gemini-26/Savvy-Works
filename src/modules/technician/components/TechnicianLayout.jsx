@@ -11,12 +11,12 @@ import { useSettings } from '../../settings/settingsStore'
 const tabs = [
   { to: '/', label: 'My Jobs', icon: Briefcase, end: true },
   { to: '/schedule', label: 'Schedule', icon: CalendarDays, setting: 'showSchedule' },
-  { to: '/tools', label: 'My Tools', icon: Wrench, setting: 'showTools' },
+  { to: '/tools', label: 'Tools & Vehicle', icon: Wrench, setting: 'showTools' },
   { to: '/profile', label: 'Profile', icon: User },
 ]
 
 export default function TechnicianLayout({ profile }) {
-  // Schedule / My Tools can be switched off in General Settings › Technician App.
+  // Schedule / Tools & Vehicle can be switched off in General Settings › Technician App.
   const app = useSettings().technicianApp
   const shownTabs = tabs.filter(t => !t.setting || app[t.setting])
 

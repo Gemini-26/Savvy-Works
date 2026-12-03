@@ -50,7 +50,8 @@ export default function ProfilePage({ profile, detailsOnly = false }) {
   // Team members clock in with their Team Leader's approval + code.
   const { startApprovedClockIn, approvalDialog } = useApprovedClockIn()
   const { askClockOutSelfie, clockOutSelfieDialog } = useClockOutSelfie()
-  const needCode = needsLeaderCode(profile, useSettings().technicianApp)
+  const techApp = useSettings().technicianApp
+  const needCode = needsLeaderCode(profile, techApp)
 
   function loadHistory() {
     return fetchShiftHistory(profile.id, 200).then(setHistory)
@@ -175,7 +176,7 @@ export default function ProfilePage({ profile, detailsOnly = false }) {
 
       <PolicyCard profile={profile} className="p-4" />
 
-      <VehicleProfileCard profile={profile} className="p-4" />
+      {(detailsOnly || !techApp.showTools) && <VehicleProfileCard profile={profile} className="p-4" />}
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-gray-900">

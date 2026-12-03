@@ -224,6 +224,9 @@ export default function VehiclesTab() {
                   <span className="flex items-center gap-2 text-sm font-bold text-gray-900"><Car size={16} className="text-gray-400" /> {v.registration}</span>
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${status.cls}`}>{status.label}</span>
                 </div>
+                {v.name && v.name !== v.registration && (
+                  <p className="text-sm font-medium text-gray-700">{v.name}</p>
+                )}
                 <p className="text-xs text-gray-500">
                   {[v.vehicle_code ? `Code ${v.vehicle_code}` : null, v.driver?.full_name ? `Driver: ${v.driver.full_name}` : 'No driver'].filter(Boolean).join(' · ')}
                 </p>

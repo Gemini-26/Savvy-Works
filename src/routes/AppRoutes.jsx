@@ -127,7 +127,7 @@ export default function AppRoutes({ session }) {
             <Route path="profile" element={<ProfilePage profile={profile} />} />
             <Route path="profile/documents" element={<ProfileDocumentsPage profile={profile} />} />
             <Route path="profile/policies" element={<MyPoliciesPage profile={profile} />} />
-            <Route path="profile/vehicle" element={<MyVehiclePage profile={profile} />} />
+            <Route path="profile/vehicle" element={settings.technicianApp.showTools ? <Navigate to="/tools?tab=vehicle" replace /> : <MyVehiclePage profile={profile} />} />
             <Route path="profile/policies/:id" element={<PolicyReadPage profile={profile} />} />
             <Route path="profile/policies/:id/for/:memberId" element={<PolicySignForTeamMemberPage profile={profile} />} />
             <Route path="*" element={<Navigate to="/" replace />} />

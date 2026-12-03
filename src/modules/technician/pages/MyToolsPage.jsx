@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import MyVehiclePage from '../../items/pages/MyVehiclePage'
 import { Wrench, RotateCcw, Search, MoreVertical } from 'lucide-react'
 import {
   fetchMyTools, fetchLentOutTools,
@@ -147,7 +149,12 @@ function ToolDetailModal({ tool, profile, onCancel, onRequestStoreroom, onReques
 }
 
 export default function MyToolsPage({ profile }) {
-  const [tab, setTab] = useState('storeroom')
+  // ?tab=vehicle opens the Vehicle tab (the driver's "check to sign" notification lands there).
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState(searchParams.get('tab') === 'vehicle' ? 'vehicle' : 'storeroom')
+  // On a phone the tab bar scrolls sideways: keep the chosen tab in sight
+  // (opening straight on My Vehicle would otherwise hide it off the edge).
+  const tabBarRef = useRef(null)
   const [myTools, setMyTools] = useState([])
   const [quantities, setQuantities] = useState({})
   const [lentOut, setLentOut] = useState([])
@@ -322,6 +329,14 @@ export default function MyToolsPage({ profile }) {
     }
   }
 
+  useEffect(() => {
+    const bar = tabBarRef.current
+    const el = bar?.querySelector('[aria-selected="true"]')
+    if (!bar || !el) return
+    const b = bar.getBoundingClientRect(), e = el.getBoundingClientRect()
+    if (e.right > b.right || e.left < b.left) bar.scrollLeft += e.left - b.left - 16
+  }, [tab, loading])
+
   if (loading) return <div className="p-4 text-sm text-gray-500">Loading…</div>
 
   // A tool with no distinct owner (owner_id null, or owner === self) came
@@ -346,11 +361,12 @@ export default function MyToolsPage({ profile }) {
     { key: 'mine', label: 'My Tools' },
     { key: 'inventory', label: 'My Inventory' },
     { key: 'colleagues', label: "My Colleague's Tools" },
+    { key: 'vehicle', label: 'My Vehicle' },
   ]
 
   return (
     <div className="p-4 space-y-5">
-      <h1 className="text-lg font-bold text-gray-900">My Tools</h1>
+      <h1 className="text-lg font-bold text-gray-900">Tools &amp; Vehicle</h1>
 
       {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">{error}</div>}
 
@@ -382,14 +398,16 @@ export default function MyToolsPage({ profile }) {
         </div>
       </div>
 
-      <div className="flex gap-1 border-b border-gray-200 overflow-x-auto">
+      <div ref={tabBarRef} className="flex gap-1 border-b border-gray-200 overflow-x-auto">
         {TABS.map(t => (
-          <button key={t.key} onClick={() => setTab(t.key)}
+          <button key={t.key} onClick={() => setTab(t.key)} aria-selected={tab === t.key}
             className={`px-3 py-2 text-xs font-medium border-b-2 -mb-px whitespace-nowrap ${tab === t.key ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
             {t.label}
           </button>
         ))}
       </div>
+
+      {tab === 'vehicle' && <MyVehiclePage profile={profile} embedded />}
 
       {tab === 'storeroom' && (
         <div className="space-y-5">
