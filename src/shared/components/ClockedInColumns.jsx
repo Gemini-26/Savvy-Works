@@ -21,6 +21,7 @@ function Person({ p, now, onClockOut, outBusyId }) {
         {p.name}{p.isMe && <span className="font-normal text-emerald-700"> (you)</span>}
       </p>
       <p className="text-[10px] text-gray-500 leading-tight">{p.sub}</p>
+      {p.approvedByMe && <p className="text-[10px] font-semibold text-emerald-700 leading-tight">Approved by you</p>}
       <p className="text-[10px] text-gray-400 leading-tight mt-0.5">
         In {formatClockTime(p.clockIn)} · {formatSince(now - new Date(p.clockIn).getTime())}
       </p>

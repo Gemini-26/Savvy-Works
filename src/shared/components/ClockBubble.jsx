@@ -139,6 +139,12 @@ export default function ClockBubble() {
   // Team members (no login), clocked in by a technician.
   const teamShifts = seeAllAssistants ? openTeamShifts : openTeamShifts.filter(t => t.clocked_in_by === profile?.id)
 
+  // Clock-in requests this person answers (Team Leaders and admins), and the
+  // people who clocked in with their approval. Workers never answer any.
+  const {
+    count: requestCount, section: requestSection, dialogs: requestDialogs, approvedShifts,
+  } = useClockRequests(needsLeaderCode(profile, techView) ? null : profile, isAdmin)
+
   const roleLabel = r => (r === 'admin' ? 'Admin' : r === 'viewer' ? 'Office' : 'Technician')
   const leaders = []
   const assistants = []
@@ -146,14 +152,19 @@ export default function ClockBubble() {
     const p = w.profiles
     if (!p) continue
     const isMe = p.id === profile?.id
+    // People this leader approved (clock-in request) or clocked in themselves
+    // are always theirs to see, whatever "Who is clocked in" is set to.
+    const approved = Object.prototype.hasOwnProperty.call(approvedShifts, w.id)
+    const mine = approved || (!!w.clocked_in_by && w.clocked_in_by === profile?.id)
     const person = {
       key: `u-${w.id}`, name: p.full_name || 'User', clockIn: w.clock_in, isMe,
+      approvedByMe: approved,
       userShift: w,
       canClockOut: canClockOutUserShift(userRules, w, profile?.id),
     }
     if (p.former_team_member_id) {
-      if (seeAllAssistants || isMe) assistants.push({ ...person, sub: p.former_team_member?.role_title || 'Assistant' })
-    } else if (seeAllLeaders || isMe) {
+      if (seeAllAssistants || isMe || mine) assistants.push({ ...person, sub: p.former_team_member?.role_title || 'Assistant' })
+    } else if (seeAllLeaders || isMe || mine) {
       leaders.push({ ...person, sub: roleLabel(p.role) })
     }
   }
@@ -190,9 +201,6 @@ export default function ClockBubble() {
   const { startApprovedClockIn, approvalDialog } = useApprovedClockIn()
   const { askClockOutSelfie, clockOutSelfieDialog } = useClockOutSelfie()
   const { askPersonPhotos, personPhotosDialog } = usePersonPhotos()
-  const {
-    count: requestCount, section: requestSection, dialogs: requestDialogs,
-  } = useClockRequests(needCode ? null : profile, isAdmin)
 
   // Anyone who clocks in with their face gets the face models fetched quietly
   // ahead of time, so the first clock-in of the day doesn't wait on them.

@@ -100,6 +100,24 @@ export async function fetchRequestsToAnswer(profileId, isAdmin) {
   return data || []
 }
 
+// The shifts of people who clocked in with this Team Leader's approval in the
+// last 24 hours: { [shift_id]: decided_by_name }. The clock button lists them
+// under "Clocked in now" even when the leader only sees "their own" people.
+export async function fetchMyApprovedShifts(profileId) {
+  const { data, error } = await supabase
+    .from('clock_in_requests')
+    .select('shift_id, decided_by_name')
+    .eq('leader_id', profileId)
+    .eq('status', 'completed')
+    .not('shift_id', 'is', null)
+    .gte('requested_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString())
+  if (error) {
+    if (error.code === '42P01' || /clock_in_requests|schema cache/i.test(error.message || '')) return {}
+    throw error
+  }
+  return Object.fromEntries((data || []).map(r => [r.shift_id, r.decided_by_name || '']))
+}
+
 // Approve (returns { code, token, expiresAt } to show) or reject.
 export async function decideClockIn(request, approve, fix, me) {
   const { data, error } = await supabase.rpc('decide_clock_in', {

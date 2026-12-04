@@ -3,7 +3,7 @@ import { X, Check, Loader2, KeyRound } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import { getCurrentFix } from '../utils/geo'
 import ApprovedCodeModal from '../components/ApprovedCodeModal'
-import { fetchRequestsToAnswer, decideClockIn } from '../services/clockRequestService'
+import { fetchRequestsToAnswer, decideClockIn, fetchMyApprovedShifts } from '../services/clockRequestService'
 import { fetchFaceCheckPhotoUrls } from '../services/faceService'
 
 const POLL_MS = 15000
@@ -17,8 +17,11 @@ const timeOf = iso => new Date(iso).toLocaleTimeString([], { hour: '2-digit', mi
 //   count    — requests waiting (for a badge)
 //   section  — the list, for the clock button's panel (null when empty)
 //   dialogs  — render once, anywhere
+//   approvedShifts — { [work_shift id]: approver name } for people who
+//                    clocked in with this leader's approval (last 24 hours)
 export function useClockRequests(profile, isAdmin) {
   const [requests, setRequests] = useState([])
+  const [approvedShifts, setApprovedShifts] = useState({})
   const [deciding, setDeciding] = useState(null)   // the request in the Approve/Reject dialog
   const [shown, setShown] = useState(null)         // { request, code, token, expiresAt }
   const [busy, setBusy] = useState(false)
@@ -33,6 +36,9 @@ export function useClockRequests(profile, isAdmin) {
     let stopped = false
     async function look() {
       try {
+        fetchMyApprovedShifts(profile.id)
+          .then(m => { if (!stopped) setApprovedShifts(m) })
+          .catch(() => {})
         const rows = await fetchRequestsToAnswer(profile.id, isAdmin)
         if (stopped) return
         setRequests(rows)
@@ -140,5 +146,5 @@ export function useClockRequests(profile, isAdmin) {
     </>
   )
 
-  return { count, section, dialogs }
+  return { count, section, dialogs, approvedShifts }
 }
