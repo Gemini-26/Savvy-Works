@@ -160,7 +160,7 @@ export default function ClockBubble() {
       key: `u-${w.id}`, name: p.full_name || 'User', clockIn: w.clock_in, isMe,
       approvedByMe: approved,
       userShift: w,
-      canClockOut: canClockOutUserShift(userRules, w, profile?.id),
+      canClockOut: canClockOutUserShift(userRules, w, profile?.id, approved),
     }
     if (p.former_team_member_id) {
       if (seeAllAssistants || isMe || mine) assistants.push({ ...person, sub: p.former_team_member?.role_title || 'Assistant' })

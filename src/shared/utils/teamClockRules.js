@@ -59,10 +59,12 @@ export function canClockInUser(rules, user, profileId) {
 }
 
 // Can this person clock out this other user's open work shift?
-export function canClockOutUserShift(rules, shift, profileId) {
+// `approvedByMe`: the shift came from a clock-in request this person
+// approved — that counts as their own (migration 20261204090000).
+export function canClockOutUserShift(rules, shift, profileId, approvedByMe = false) {
   if (!shift || !profileId || shift.technician_id === profileId) return false
   if (rules.clockOut === 'all') return true
-  if (rules.clockOut === 'own') return shift.clocked_in_by === profileId
+  if (rules.clockOut === 'own') return shift.clocked_in_by === profileId || approvedByMe
   return false
 }
 
