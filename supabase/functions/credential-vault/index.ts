@@ -1,6 +1,9 @@
 // Credential Vault — the only way in or out of the vault tables.
 //
-// Every call needs a signed-in, active admin. Opening the vault ("unlock")
+// Every call needs a signed-in, active admin who is an IT admin
+// (credential_vault_it_admins) — since 2026-12-07 nobody else can open it.
+// The vault lists everyone with a login: admins, technicians and team members
+// who were given one. Opening the vault ("unlock")
 // also needs that admin's own password, checked against the login system;
 // it returns a 10-minute vault token that the other actions need. Changes are
 // reserved for IT admins (credential_vault_it_admins); other admins can only
@@ -216,21 +219,23 @@ async function requireSession(caller: Caller, token: unknown): Promise<string> {
 }
 
 // ── Data ────────────────────────────────────────────────────────────────────
-// Anyone converted from a team member gets an entry, even if the conversion
-// happened somewhere that did not record one.
-async function syncConvertedPeople(caller: Caller) {
-  const { data: converted } = await db
+// Everyone with a login gets an entry (admins, technicians, team members who
+// were given a login). People added before their login went through the
+// vault have no password on record: the login system keeps only a one-way
+// hash, so IT fills it in (or sets a new one) with Edit.
+async function syncEveryone(caller: Caller) {
+  const { data: people } = await db
     .from('profiles')
     .select('id, full_name, email, former_team_member_id')
     .eq('company_id', caller.companyId)
-    .not('former_team_member_id', 'is', null)
-  if (!converted?.length) return
+    .not('auth_user_id', 'is', null)
+  if (!people?.length) return
   const { data: existing } = await db
     .from('credential_vault_entries')
     .select('profile_id')
     .eq('company_id', caller.companyId)
   const have = new Set((existing ?? []).map(e => e.profile_id))
-  const missing = converted.filter(p => !have.has(p.id))
+  const missing = people.filter(p => !have.has(p.id))
   if (!missing.length) return
   await db.from('credential_vault_entries').insert(missing.map(p => ({
     company_id: caller.companyId,
@@ -272,7 +277,7 @@ async function loadEverything(caller: Caller) {
   for (const id of itIds) profileIds.add(id)
 
   const { data: people } = profileIds.size
-    ? await db.from('profiles').select('id, full_name, email, role, is_active, avatar_url, color').in('id', [...profileIds])
+    ? await db.from('profiles').select('id, full_name, email, role, is_active, avatar_url, color, former_team_member_id, division').in('id', [...profileIds])
     : { data: [] as any[] }
   const byId = new Map((people ?? []).map(p => [p.id, p]))
   const entryName = new Map((entries ?? []).map(e => [e.id, e.full_name]))
@@ -288,6 +293,10 @@ async function loadEverything(caller: Caller) {
         has_password: !!password_cipher,
         login_email: p?.email ?? null,
         role: p?.role ?? null,
+        // Which list they sit in on the page: former team members are
+        // "team_member" whatever their role, everyone else by role.
+        group: (e.former_team_member_id || p?.former_team_member_id) ? 'team_member' : (p?.role ?? 'removed'),
+        division: p?.division ?? null,
         is_active: p?.is_active ?? null,
         avatar_url: p?.avatar_url ?? null,
         color: p?.color ?? null,
@@ -397,6 +406,11 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}))
     const action = body?.action
 
+    // Only IT may open the vault. "status" still answers, so the page can say so.
+    if (action !== 'status' && !caller.isItAdmin) {
+      throw new HttpError(403, 'Only IT can open the Credential Vault.')
+    }
+
     if (action === 'status') {
       let pending = 0
       if (caller.isItAdmin) {
@@ -432,7 +446,7 @@ Deno.serve(async (req) => {
         throw new HttpError(401, `That password is not right. ${MAX_WRONG - wrong} tries left.`)
       }
 
-      await syncConvertedPeople(caller)
+      await syncEveryone(caller)
       const session = await startSession(caller)
       await log(caller, 'viewed', { userAgent })
       return json({ ...session, ...(await loadEverything(caller)) })
@@ -442,6 +456,7 @@ Deno.serve(async (req) => {
     const expiresAt = await requireSession(caller, body.token)
 
     if (action === 'load') {
+      await syncEveryone(caller)   // people added since the vault was opened
       return json({ expiresAt, ...(await loadEverything(caller)) })
     }
 

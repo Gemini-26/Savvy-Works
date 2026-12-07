@@ -18,17 +18,39 @@ async function updateVaultPassword(
   profileId: string,
   newPassword: string,
 ) {
-  const { data: entry } = await adminClient
+  let { data: entry } = await adminClient
     .from('credential_vault_entries')
-    .select('id, full_name')
+    .select('id, full_name, notes')
     .eq('profile_id', profileId)
     .eq('company_id', caller.company_id)
     .maybeSingle()
-  if (!entry) return
+  // Everyone with a login belongs in the vault: make their entry now.
+  if (!entry) {
+    const { data: p } = await adminClient
+      .from('profiles')
+      .select('id, full_name, email, former_team_member_id')
+      .eq('id', profileId)
+      .maybeSingle()
+    if (!p) return
+    const { data: created, error: insErr } = await adminClient.from('credential_vault_entries').insert({
+      company_id: caller.company_id,
+      profile_id: p.id,
+      former_team_member_id: p.former_team_member_id,
+      full_name: p.full_name || p.email || 'Unnamed',
+      username: p.email,
+      email: p.email,
+      created_by: caller.id,
+      updated_by: caller.id,
+    }).select('id, full_name, notes').single()
+    if (insErr) throw new Error(insErr.message)
+    entry = created
+  }
 
   const canEncrypt = vaultKeyConfigured()
+  // Drop the automatic "no password" note once there is one; keep IT's own notes.
+  const autoNote = !!entry.notes && /not on record|No password chosen|Password not saved/i.test(entry.notes)
   const { error } = await adminClient.from('credential_vault_entries').update(canEncrypt
-    ? { password_cipher: await encryptSecret(newPassword, entry.id), password_set_at: new Date().toISOString(), updated_at: new Date().toISOString(), updated_by: caller.id }
+    ? { password_cipher: await encryptSecret(newPassword, entry.id), ...(autoNote ? { notes: null } : {}), password_set_at: new Date().toISOString(), updated_at: new Date().toISOString(), updated_by: caller.id }
     : { password_cipher: null, password_set_at: null, notes: 'Password changed on the user page while the vault key was not set — not on record.', updated_at: new Date().toISOString(), updated_by: caller.id },
   ).eq('id', entry.id)
   if (error) throw new Error(error.message)

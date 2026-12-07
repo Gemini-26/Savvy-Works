@@ -13,20 +13,14 @@ const adminClient = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
 
-// Links the new profile to the team member it came from and records the login
-// in the Credential Vault (password encrypted; null when the admin chose
-// "set it later", because then the password sent here is a throwaway).
-async function saveConvertedLogin(o: {
-  companyId: string, createdBy: string, createdByName: string | null, authUserId: string, teamMemberId: string,
+// Records every new login in the Credential Vault (password encrypted; null
+// when the admin chose "set it later", because then the password sent here is
+// a throwaway). For "Make user" it also links the new profile to the team
+// member it came from.
+async function saveLoginToVault(o: {
+  companyId: string, createdBy: string, createdByName: string | null, authUserId: string, teamMemberId: string | null,
   fullName: string, email: string, password: string | null,
 }) {
-  const { data: tm } = await adminClient
-    .from('team_members')
-    .select('id, company_id')
-    .eq('id', o.teamMemberId)
-    .maybeSingle()
-  if (!tm || tm.company_id !== o.companyId) throw new Error('team member not in this company')
-
   const { data: profile } = await adminClient
     .from('profiles')
     .select('id')
@@ -34,11 +28,22 @@ async function saveConvertedLogin(o: {
     .maybeSingle()
   if (!profile) throw new Error('profile not found')
 
-  const { error: linkErr } = await adminClient
-    .from('profiles')
-    .update({ former_team_member_id: tm.id })
-    .eq('id', profile.id)
-  if (linkErr) console.error('former_team_member_id link failed:', linkErr.message)
+  let tm: { id: string } | null = null
+  if (o.teamMemberId) {
+    const { data } = await adminClient
+      .from('team_members')
+      .select('id, company_id')
+      .eq('id', o.teamMemberId)
+      .maybeSingle()
+    if (!data || data.company_id !== o.companyId) throw new Error('team member not in this company')
+    tm = data
+    const { error: linkErr } = await adminClient
+      .from('profiles')
+      .update({ former_team_member_id: tm.id })
+      .eq('id', profile.id)
+    if (linkErr) console.error('former_team_member_id link failed:', linkErr.message)
+  }
+  const where = tm ? '"Make user"' : '"New User"'
 
   const entryId = crypto.randomUUID()
   const storePassword = !!o.password && vaultKeyConfigured()
@@ -46,7 +51,7 @@ async function saveConvertedLogin(o: {
     id: entryId,
     company_id: o.companyId,
     profile_id: profile.id,
-    former_team_member_id: tm.id,
+    former_team_member_id: tm?.id ?? null,
     full_name: o.fullName,
     username: o.email,
     email: o.email,
@@ -54,7 +59,7 @@ async function saveConvertedLogin(o: {
     password_set_at: storePassword ? new Date().toISOString() : null,
     notes: o.password
       ? (storePassword ? null : 'Password not saved — the vault key was not set on the server at the time.')
-      : 'No password chosen at conversion ("set it later").',
+      : `No password chosen at ${where} ("set it later").`,
     created_by: o.createdBy,
     updated_by: o.createdBy,
   })
@@ -67,7 +72,7 @@ async function saveConvertedLogin(o: {
     event: 'entry_added',
     entry_id: entryId,
     entry_name: o.fullName,
-    detail: storePassword ? 'saved at "Make user", with password' : 'saved at "Make user", no password',
+    detail: storePassword ? `saved at ${where}, with password` : `saved at ${where}, no password`,
   })
 }
 
@@ -113,7 +118,7 @@ Deno.serve(async (req) => {
       })
     }
 
-    const { email, password, full_name, role, phone, color, former_team_member_id, vault_password } = await req.json()
+    const { email, password, full_name, role, phone, color, former_team_member_id, vault_password, division } = await req.json()
 
     if (!email || !password || !full_name) {
       return new Response(JSON.stringify({ error: 'email, password and full_name are required' }), {
@@ -121,7 +126,14 @@ Deno.serve(async (req) => {
       })
     }
 
-    const allowedRoles = ['admin', 'manager', 'technician']
+    // Drivers are Savvy Holdings only (the database refuses a Plumbing driver).
+    const allowedRoles = ['admin', 'manager', 'technician', 'viewer', 'driver']
+    const newDivision = division ?? (role === 'driver' ? 'holdings' : 'plumbing')
+    if (!['plumbing', 'holdings'].includes(newDivision) || (role === 'driver' && newDivision !== 'holdings')) {
+      return new Response(JSON.stringify({ error: 'Drivers can only be in Savvy Holdings.' }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
     if (role !== undefined && !allowedRoles.includes(role)) {
       return new Response(JSON.stringify({ error: 'Invalid role' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -160,6 +172,7 @@ Deno.serve(async (req) => {
         email,
         full_name,
         role:       role  ?? 'technician',
+        division:   newDivision,
         phone:      phone ?? null,
         color:      color ?? '#3B82F6',
         is_active:  true,
@@ -175,24 +188,25 @@ Deno.serve(async (req) => {
       })
     }
 
-    // A team member being turned into a user ("Make user"): link the profile
-    // to their team member record and save their login in the Credential
-    // Vault. Best effort — the user exists now, so nothing here may undo that.
-    if (typeof former_team_member_id === 'string' && former_team_member_id) {
-      try {
-        await saveConvertedLogin({
-          companyId: callerProfile.company_id,
-          createdBy: callerProfile.id,
-          createdByName: callerProfile.full_name ?? null,
-          authUserId: newUserId,
-          teamMemberId: former_team_member_id,
-          fullName: full_name,
-          email,
-          password: vault_password === true ? password : null,
-        })
-      } catch (err) {
-        console.error('Credential Vault save failed:', (err as Error).message)
-      }
+    // Save the new login in the Credential Vault (IT only can see it). For a
+    // team member being turned into a user ("Make user") also link the profile
+    // to their team member record; there the password is only kept when the
+    // admin typed one (vault_password), not a "set it later" throwaway.
+    // Best effort — the user exists now, so nothing here may undo that.
+    const converting = typeof former_team_member_id === 'string' && !!former_team_member_id
+    try {
+      await saveLoginToVault({
+        companyId: callerProfile.company_id,
+        createdBy: callerProfile.id,
+        createdByName: callerProfile.full_name ?? null,
+        authUserId: newUserId,
+        teamMemberId: converting ? former_team_member_id : null,
+        fullName: full_name,
+        email,
+        password: !converting || vault_password === true ? password : null,
+      })
+    } catch (err) {
+      console.error('Credential Vault save failed:', (err as Error).message)
     }
 
     console.log('User created successfully:', newUserId)

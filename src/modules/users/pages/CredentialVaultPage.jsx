@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Lock, LockOpen, KeyRound, Eye, EyeOff, Copy, Check, X, Pencil, Send,
-  ShieldAlert, ShieldCheck, History, Inbox, Users, RefreshCw, Wand2,
+  ShieldAlert, ShieldCheck, History, Inbox, Users, RefreshCw, Wand2, Search,
 } from 'lucide-react'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
@@ -15,12 +15,12 @@ import {
 
 // Users › Credential Vault
 //
-// Login details (username, email, password) of former team members who were
-// turned into app users. Admins only, and only after typing their own
-// password again. Every opening and every password shown is logged with the
-// admin's name and the time. Only IT admins can change anything; any other
-// admin gets "Request your IT department to make changes", which notifies IT
-// to approve or reject.
+// Login details (username, email, password) of everyone with a login:
+// admins, technicians and team members who were given one. Only IT admins
+// (Admin@IT) can open it — since 2026-12-07 no other admin can — and only after
+// typing their own password again. Every opening and every password shown is
+// logged with the name and the time. (The "Request your IT department to make
+// changes" flow below is kept for when other admins are let back in.)
 
 const inputCls = 'w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 const REVEAL_SECONDS = 20
@@ -43,6 +43,15 @@ const STATUS_CLS = {
   approved: 'bg-green-100 text-green-700',
   rejected: 'bg-red-100 text-red-700',
 }
+
+const GROUPS = [
+  { key: 'all',         label: 'Everyone' },
+  { key: 'admin',       label: 'Admins' },
+  { key: 'technician',  label: 'Technicians' },
+  { key: 'team_member', label: 'Team members' },
+  { key: 'other',       label: 'Other' },
+]
+const groupOf = e => (['admin', 'technician', 'team_member'].includes(e.group) ? e.group : 'other')
 
 const when = iso => iso ? `${formatDate(iso)} ${formatTime(iso)}` : '—'
 
@@ -126,11 +135,19 @@ export default function CredentialVaultPage() {
     setNow(Date.now())
   }
 
-  if (!userLoading && !isAdmin) {
+  if ((!userLoading && !isAdmin) || (status && !status.isItAdmin)) {
     return (
       <PageContainer>
-        <PageHeader title="Credential Vault" subtitle="Saved logins of team members who became users" />
-        <p className="text-sm text-gray-500 mt-4">Only admins can open the Credential Vault.</p>
+        <PageHeader title="Credential Vault" subtitle="Saved logins of everyone who uses the app" />
+        <div className="mt-8 flex justify-center">
+          <div className="w-full max-w-sm bg-white border border-gray-200 rounded-xl shadow-sm p-6 text-center">
+            <div className="mx-auto w-12 h-12 rounded-full bg-gray-900 text-white flex items-center justify-center">
+              <ShieldAlert size={22} />
+            </div>
+            <h2 className="mt-3 font-semibold text-gray-900">IT only</h2>
+            <p className="mt-1 text-sm text-gray-500">Only your IT department can open the Credential Vault.</p>
+          </div>
+        </div>
       </PageContainer>
     )
   }
@@ -142,7 +159,7 @@ export default function CredentialVaultPage() {
     <PageContainer>
       <PageHeader
         title="Credential Vault"
-        subtitle="Login details of former team members who are now active users — every opening is recorded"
+        subtitle="Login details of everyone — admins, technicians and team members — every opening is recorded"
         actions={vault && (
           <div className="flex items-center gap-2">
             <span className="text-xs text-gray-500 tabular-nums hidden sm:inline">
@@ -315,6 +332,8 @@ function UnlockCard({ status, statusError, onUnlocked }) {
 
 // ── Logins ─────────────────────────────────────────────────────────────────
 function EntriesList({ vault, guard, apply, onEdit }) {
+  const [group, setGroup] = useState('all')
+  const [search, setSearch] = useState('')
   const [revealed, setRevealed] = useState({})   // entryId -> { password, until }
   const [busyId, setBusyId] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
@@ -375,16 +394,43 @@ function EntriesList({ vault, guard, apply, onEdit }) {
   if (vault.entries.length === 0) {
     return (
       <div className="mt-8 text-center text-sm text-gray-500">
-        No team member has a log-in yet. Use <strong>Create Log-in</strong> on Active Team Members — their log-in is saved here automatically.
+        Nobody has a log-in yet. New users, and team members given a log-in, are saved here automatically.
       </div>
     )
   }
 
+  const counts = vault.entries.reduce((c, e) => { const g = groupOf(e); c[g] = (c[g] || 0) + 1; return c }, {})
+  const q = search.trim().toLowerCase()
+  const shownEntries = vault.entries.filter(e =>
+    (group === 'all' || groupOf(e) === group)
+    && (!q || [e.full_name, e.username, e.email, e.login_email].some(v => v && v.toLowerCase().includes(q))))
+  const missing = shownEntries.filter(e => !e.has_password).length
+
   return (
     <div className="mt-4">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
+        <div className="flex flex-wrap gap-1.5">
+          {GROUPS.filter(g => g.key === 'all' || counts[g.key]).map(g => (
+            <button key={g.key} onClick={() => setGroup(g.key)}
+              className={`px-3 py-1.5 text-sm rounded-full border ${group === g.key ? 'bg-blue-600 border-blue-600 text-white font-semibold' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
+              {g.label} <span className={group === g.key ? 'text-blue-100' : 'text-gray-400'}>{g.key === 'all' ? vault.entries.length : counts[g.key]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="relative sm:ml-auto sm:w-64">
+          <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or email" className={`${inputCls} pl-8`} />
+        </div>
+      </div>
+      {missing > 0 && (
+        <p className="mb-3 text-xs text-gray-500">
+          {missing} of these {missing === 1 ? 'has' : 'have'} no password on record — the login system never keeps a readable copy of a password made before it went through the vault. Use <strong>Edit</strong> to set a new one (tick "Also change their real login") and it is saved here.
+        </p>
+      )}
       {error && <div className="mb-3 bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded-lg">{error}</div>}
+      {shownEntries.length === 0 && <p className="text-sm text-gray-500 text-center py-8">Nobody matches.</p>}
       <div className="grid gap-3">
-        {vault.entries.map(entry => {
+        {shownEntries.map(entry => {
           const shown = revealed[entry.id]
           const secs = shown ? Math.max(0, Math.ceil((shown.until - now) / 1000)) : 0
           const emailDiffers = entry.login_email && entry.email && entry.login_email.toLowerCase() !== entry.email.toLowerCase()
@@ -396,6 +442,8 @@ function EntriesList({ vault, guard, apply, onEdit }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-gray-900">{entry.full_name}</span>
                     {entry.role && <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 capitalize">{entry.role}</span>}
+                    {entry.group === 'team_member' && <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Team member</span>}
+                    {entry.division === 'holdings' && <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">Holdings</span>}
                     {entry.is_active === false && <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Inactive</span>}
                     {entry.profile_id == null && <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">User removed</span>}
                   </div>
