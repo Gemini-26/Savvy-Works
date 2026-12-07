@@ -146,7 +146,7 @@ export default function ClockBubble() {
     count: requestCount, section: requestSection, dialogs: requestDialogs, approvedShifts,
   } = useClockRequests(needsLeaderCode(profile, techView) ? null : profile, isAdmin)
 
-  const roleLabel = r => (r === 'admin' ? 'Admin' : r === 'viewer' ? 'Office' : 'Technician')
+  const roleLabel = r => (r === 'admin' ? 'Admin' : r === 'viewer' ? 'Office' : r === 'driver' ? 'Driver' : 'Technician')
   const leaders = []
   const assistants = []
   for (const w of openUserShifts) {

@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
-import { callCreateUser, setDivisionForLogin } from '../services/profileService'
-import { DIVISIONS } from '../../../shared/division'
+import { callCreateUser } from '../services/profileService'
+import { DIVISIONS, rolesFor, roleLabel, defaultRoleFor } from '../../../shared/division'
 
-const ROLES   = ['technician', 'admin', 'viewer']
 const COLORS  = [
   { label: 'Blue',   value: '#3B82F6' },
   { label: 'Green',  value: '#10B981' },
@@ -52,17 +51,9 @@ export default function NewUserPage() {
     setSaving(true)
     setError(null)
     try {
-      const { division, ...details } = form
-      const created = await callCreateUser(details)
-      // The create-user function makes everyone Plumbing; move them after.
-      if (division !== 'plumbing') {
-        try {
-          await setDivisionForLogin(created?.id, division)
-        } catch (err) {
-          setError(`The user was created, but could not be moved to ${DIVISIONS[division].name}: ${err.message}. Open their page and set the Division there.`)
-          return
-        }
-      }
+      // The profile is made in the chosen division straight away (drivers
+      // can only be Holdings; the server checks that too).
+      await callCreateUser(form)
       navigate('/users/active')
     } catch (err) {
       setError(err.message || 'Failed to create user')
@@ -139,22 +130,10 @@ export default function NewUserPage() {
             />
           </Field>
 
-          <Field label="Role" required>
-            <select
-              value={form.role}
-              onChange={e => set('role', e.target.value)}
-              className={inputCls}
-            >
-              {ROLES.map(r => (
-                <option key={r} value={r} className="capitalize">{r.charAt(0).toUpperCase() + r.slice(1)}</option>
-              ))}
-            </select>
-          </Field>
-
           <Field label="Division" required>
             <select
               value={form.division}
-              onChange={e => set('division', e.target.value)}
+              onChange={e => setForm(prev => ({ ...prev, division: e.target.value, role: defaultRoleFor(e.target.value, prev.role) }))}
               className={inputCls}
             >
               {Object.values(DIVISIONS).map(d => (
@@ -162,6 +141,26 @@ export default function NewUserPage() {
               ))}
             </select>
             <p className="text-xs text-gray-500 mt-1">Which app they use. They sign in on this division's tab of the login page.</p>
+          </Field>
+
+          <Field label="Role" required>
+            <select
+              value={form.role}
+              onChange={e => {
+                const role = e.target.value
+                // Drivers are Holdings only.
+                setForm(prev => ({ ...prev, role, ...(role === 'driver' ? { division: 'holdings' } : {}) }))
+              }}
+              className={inputCls}
+            >
+              {rolesFor(form.division).map(r => (
+                <option key={r} value={r}>{roleLabel(r)}</option>
+              ))}
+              {form.division !== 'holdings' && <option value="driver">Driver (Holdings)</option>}
+            </select>
+            {form.division === 'holdings' && (
+              <p className="text-xs text-gray-500 mt-1">Driver: the Holdings driver app (trailer jobs, weekly checks). Admin: the Holdings Admin app.</p>
+            )}
           </Field>
 
           <Field label="Phone">

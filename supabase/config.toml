@@ -467,3 +467,11 @@ enabled = true
 # `supabase functions deploy` does not fall back to verify_jwt = true.
 verify_jwt = false
 entrypoint = "./functions/credential-vault/index.ts"
+
+[functions.change-login]
+enabled = true
+# Checks the caller's login itself (adminClient.auth.getUser, admins only).
+# Explicit so a plain `supabase functions deploy` does not fall back to
+# verify_jwt = true.
+verify_jwt = false
+entrypoint = "./functions/change-login/index.ts"

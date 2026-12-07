@@ -10,9 +10,9 @@ import TeamMemberLogSections from '../components/TeamMemberLogSections'
 import PersonKitCard from '../../items/components/PersonKitCard'
 import { fetchTeamMember } from '../services/teamMembersService'
 import DivisionBadge from '../../../shared/components/DivisionBadge'
-import { DIVISIONS, divisionOf } from '../../../shared/division'
+import { divisionOf, rolesFor, roleLabel } from '../../../shared/division'
+import ChangeDepartmentModal from '../components/ChangeDepartmentModal'
 
-const ROLES  = ['technician', 'admin', 'viewer']
 const COLORS = [
   { label: 'Blue',   value: '#3B82F6' },
   { label: 'Green',  value: '#10B981' },
@@ -25,7 +25,6 @@ const COLORS = [
 ]
 
 const inputCls    = 'w-full px-3 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
-const readonlyCls = 'w-full px-3 py-1.5 text-sm border border-gray-200 rounded bg-gray-50 text-gray-500'
 
 function Field({ label, children }) {
   return (
@@ -57,6 +56,8 @@ export default function UserDetailPage() {
   const [passwordSuccess,  setPasswordSuccess]  = useState(false)
   const [pendingRequest,   setPendingRequest]   = useState(null)
   const [denying,          setDenying]          = useState(false)
+  // Change department & login: null closed, otherwise { division?, role? } to start from.
+  const [movingLogin,      setMovingLogin]      = useState(null)
 
   useEffect(() => {
     fetchProfile(id)
@@ -171,7 +172,7 @@ export default function UserDetailPage() {
           <Avatar name={form.full_name} color={form.color || '#3B82F6'} url={form.avatar_url} size={48} />
           <div>
             <h1 className="text-xl font-bold text-gray-900">{form.full_name}</h1>
-            <p className="text-sm text-gray-500 capitalize">{form.role}</p>
+            <p className="text-sm text-gray-500 flex items-center gap-2">{roleLabel(form.role)} <DivisionBadge division={divisionOf(form)} /></p>
           </div>
         </div>
         <div className="flex gap-2">
@@ -206,6 +207,12 @@ export default function UserDetailPage() {
             <button type="button" onClick={() => setChangingPassword(true)}
               className="bg-gray-700 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-gray-800 transition-colors">
               🔒 Change Password
+            </button>
+          )}
+          {isAdmin && me?.id !== id && form.auth_user_id && (
+            <button type="button" onClick={() => setMovingLogin({})}
+              className="bg-black text-white px-4 py-2 rounded text-sm font-semibold hover:bg-gray-800 transition-colors">
+              🔁 Department &amp; Login
             </button>
           )}
           {isAdmin && me?.id !== id && (
@@ -266,29 +273,45 @@ export default function UserDetailPage() {
 
           <Field label="Role">
             {ro
-              ? <p className="py-1.5 text-sm text-gray-800 capitalize">{form.role}</p>
-              : <select value={form.role} onChange={e => set('role', e.target.value)} className={inputCls}>
-                  {ROLES.map(r => (
-                    <option key={r} value={r} className="capitalize">{r.charAt(0).toUpperCase() + r.slice(1)}</option>
-                  ))}
-                </select>
+              ? <p className="py-1.5 text-sm text-gray-800">{roleLabel(form.role)}</p>
+              : <>
+                  <select
+                    value={form.role}
+                    onChange={e => {
+                      // Drivers are Holdings only: picking Driver for a Plumbing
+                      // person is a move, done with their new login.
+                      if (e.target.value === 'driver' && divisionOf(form) !== 'holdings') {
+                        setMovingLogin({ division: 'holdings', role: 'driver' })
+                        return
+                      }
+                      set('role', e.target.value)
+                    }}
+                    className={inputCls}
+                  >
+                    {rolesFor(divisionOf(form), form.role).map(r => (
+                      <option key={r} value={r}>{roleLabel(r)}</option>
+                    ))}
+                    {divisionOf(form) !== 'holdings' && isAdmin && form.auth_user_id && me?.id !== id && (
+                      <option value="driver">Driver (moves them to Holdings…)</option>
+                    )}
+                  </select>
+                  {divisionOf(form) === 'holdings' && (
+                    <p className="text-xs text-gray-500 mt-1">Driver: the Holdings driver app. Admin: the Holdings Admin app.</p>
+                  )}
+                </>
             }
           </Field>
 
           <Field label="Division">
-            {ro || !isAdmin
-              ? <p className="py-1.5"><DivisionBadge division={divisionOf(form)} /></p>
-              : <>
-                  <select value={divisionOf(form)} onChange={e => set('division', e.target.value)} className={inputCls}>
-                    {Object.values(DIVISIONS).map(d => (
-                      <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Which app they use. They sign in on this division's tab of the login page.
-                  </p>
-                </>
-            }
+            <div className="py-1.5 flex flex-wrap items-center gap-2">
+              <DivisionBadge division={divisionOf(form)} />
+              {isAdmin && me?.id !== id && form.auth_user_id && (
+                <button type="button" onClick={() => setMovingLogin({})} className="text-xs font-semibold text-blue-600 hover:text-blue-700">
+                  Change department &amp; login →
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-500">They sign in on this division's tab of the login page{form.email ? <> as <b>{form.email}</b></> : ''}.</p>
           </Field>
 
           <Field label="Phone">
@@ -356,6 +379,15 @@ export default function UserDetailPage() {
           </p>
           <TeamMemberLogSections member={formerTeamMember} />
         </section>
+      )}
+
+      {movingLogin && (
+        <ChangeDepartmentModal
+          profile={form}
+          preset={movingLogin}
+          onClose={() => setMovingLogin(null)}
+          onDone={next => setForm(prev => ({ ...prev, ...next }))}
+        />
       )}
 
       {/* Deactivate / reactivate confirmation */}

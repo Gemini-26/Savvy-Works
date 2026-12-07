@@ -72,7 +72,7 @@ export default function SelectUsersModal({ profileId, rules, disabledIds, busy, 
                 const isSelected = !isDisabled && selected.includes(u.id)
                 const sub = u.former_team_member_id
                   ? `${u.former_team_member?.role_title || 'Assistant'} · former team member`
-                  : (u.role === 'admin' ? 'Admin' : u.role === 'viewer' ? 'Office' : 'Technician')
+                  : (u.role === 'admin' ? 'Admin' : u.role === 'viewer' ? 'Office' : u.role === 'driver' ? 'Driver' : 'Technician')
                 return (
                   <button
                     key={u.id}

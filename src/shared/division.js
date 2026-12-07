@@ -22,6 +22,51 @@ export function divisionOf(profile) {
   return profile?.division === 'holdings' ? 'holdings' : 'plumbing'
 }
 
+// ── Roles per division ─────────────────────────────────────
+// "driver" is Holdings only (the database refuses a Plumbing driver). In
+// Holdings an admin gets the Holdings Admin app; everyone else the driver app.
+export const ROLE_LABELS = {
+  technician: 'Technician',
+  admin:      'Admin',
+  viewer:     'Viewer',
+  driver:     'Driver',
+}
+export const DIVISION_ROLES = {
+  plumbing: ['technician', 'admin', 'viewer'],
+  holdings: ['driver', 'admin'],
+}
+
+export function roleLabel(role) {
+  return ROLE_LABELS[role] || (role ? role.charAt(0).toUpperCase() + role.slice(1) : '—')
+}
+
+// The roles to offer for a division; a person's current role stays in the
+// list even when it is an older one (Holdings people made before "driver").
+export function rolesFor(division, currentRole) {
+  const list = DIVISION_ROLES[division] || DIVISION_ROLES.plumbing
+  return currentRole && !list.includes(currentRole) && ROLE_LABELS[currentRole] && !(currentRole === 'driver' && division !== 'holdings')
+    ? [...list, currentRole]
+    : list
+}
+
+// The usual role after a move: admins stay admins, everyone else becomes a
+// driver (Holdings) or technician (Plumbing).
+export function defaultRoleFor(division, currentRole) {
+  if (currentRole === 'admin') return 'admin'
+  return division === 'holdings' ? 'driver' : (currentRole === 'viewer' ? 'viewer' : 'technician')
+}
+
+// Holdings logins are name@savvyholdings.co.za; suggest one when someone
+// moves there (an admin can type anything else).
+export const HOLDINGS_LOGIN_DOMAIN = 'savvyholdings.co.za'
+export function suggestLoginEmail(currentEmail, division) {
+  const email = (currentEmail || '').trim().toLowerCase()
+  if (division !== 'holdings' || !email.includes('@')) return email
+  if (email.endsWith(`@${HOLDINGS_LOGIN_DOMAIN}`)) return email
+  const local = email.split('@')[0].replace(/[^a-z0-9._-]/g, '')
+  return local ? `${local}@${HOLDINGS_LOGIN_DOMAIN}` : email
+}
+
 // The login tab last used on this device (localStorage), so a Holdings person
 // lands on the Holdings tab next time. index.html reads it too, to paint the
 // start-up screen in the right colours.

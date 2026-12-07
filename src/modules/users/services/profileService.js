@@ -9,7 +9,7 @@ const pageSize = () => getSettings().lists.pageSize
 // `former_team_member_id` + `vault_password` are only sent by "Make user":
 // the server then links the profile to the team member and saves the login in
 // the Credential Vault (the password only when vault_password is true).
-export async function callCreateUser({ email, password, full_name, role, phone, color, former_team_member_id, vault_password }) {
+export async function callCreateUser({ email, password, full_name, role, phone, color, former_team_member_id, vault_password, division }) {
   const { data: { session } } = await supabase.auth.getSession()
   const token = session?.access_token
   if (!token) throw new Error('Not logged in')
@@ -23,7 +23,7 @@ export async function callCreateUser({ email, password, full_name, role, phone, 
         'Authorization': `Bearer ${token}`,
         'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
       },
-      body: JSON.stringify({ email, password, full_name, role, phone, color, former_team_member_id, vault_password }),
+      body: JSON.stringify({ email, password, full_name, role, phone, color, former_team_member_id, vault_password, division }),
     }
   )
   let json = {}
@@ -32,6 +32,32 @@ export async function callCreateUser({ email, password, full_name, role, phone, 
     const msg = json.error || json.message || `Server error ${res.status}`
     throw new Error(msg)
   }
+  return json
+}
+
+// Move someone to the other division and/or change their role and login
+// email in one step (change-login function). signOut ends their current
+// sign-ins so they must sign in again on the new division's tab.
+export async function callChangeLogin({ profileId, division, role, newEmail, signOut = true }) {
+  const { data: { session } } = await supabase.auth.getSession()
+  const token = session?.access_token
+  if (!token) throw new Error('Not logged in')
+
+  const res = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/change-login`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+        'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({ profileId, division, role, newEmail, signOut }),
+    }
+  )
+  let json = {}
+  try { json = await res.json() } catch (_) { /* non-JSON body */ }
+  if (!res.ok) throw new Error(json.error || json.message || `Server error ${res.status}`)
   return json
 }
 
