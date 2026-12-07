@@ -1,0 +1,143 @@
+import { supabase } from '../../../lib/supabase'
+
+// Savvy Holdings trailers, clients and inspections
+// (migration 20261207100000_holdings_fleet.sql). Who may do what is enforced
+// by the database: drivers inspect and move trailers, managers do the rest.
+
+function check(error) {
+  if (error) throw error
+}
+
+// ── Trailers ────────────────────────────────────────────────
+
+// Every active trailer with its client and latest inspection.
+export async function fetchTrailers({ includeInactive = false } = {}) {
+  let query = supabase.from('holdings_trailer_overview').select('*')
+  if (!includeInactive) query = query.eq('is_active', true)
+  const { data, error } = await query.order('label', { ascending: true, nullsFirst: false })
+  check(error)
+  return data || []
+}
+
+export async function fetchTrailer(id) {
+  const { data, error } = await supabase.from('holdings_trailer_overview').select('*').eq('id', id).maybeSingle()
+  check(error)
+  return data
+}
+
+const TRAILER_FIELDS = ['serial_no', 'tracker_serial', 'tracker_ref', 'license_reg', 'label', 'client_id', 'status', 'location', 'trailer_type', 'trailer_size', 'notes', 'is_active']
+const pick = (obj, keys) => Object.fromEntries(keys.filter(k => k in obj).map(k => [k, obj[k] === '' ? null : obj[k]]))
+
+export async function createTrailer(fields) {
+  const { data, error } = await supabase.from('holdings_trailers').insert(pick(fields, TRAILER_FIELDS)).select('id').single()
+  check(error)
+  return data
+}
+
+export async function updateTrailer(id, fields) {
+  const { data, error } = await supabase.from('holdings_trailers').update(pick(fields, TRAILER_FIELDS)).eq('id', id).select('id')
+  check(error)
+  if (!data?.length) throw new Error('Nothing was saved. You may not be allowed to change this trailer.')
+}
+
+// A driver moving a trailer: client / name / site / status only.
+export function moveTrailer(id, { label, client_id, location, status }) {
+  return updateTrailer(id, { label, client_id, location, status })
+}
+
+export async function fetchTrailerEvents(trailerId) {
+  const { data, error } = await supabase
+    .from('holdings_trailer_events')
+    .select('*')
+    .eq('trailer_id', trailerId)
+    .order('created_at', { ascending: false })
+    .limit(50)
+  check(error)
+  return data || []
+}
+
+// ── Inspections ─────────────────────────────────────────────
+
+export async function fetchInspections(trailerId) {
+  const { data, error } = await supabase
+    .from('holdings_trailer_inspections')
+    .select('*')
+    .eq('trailer_id', trailerId)
+    .order('inspected_on', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(100)
+  check(error)
+  return data || []
+}
+
+export async function fetchInspection(id) {
+  const { data, error } = await supabase.from('holdings_trailer_inspections').select('*').eq('id', id).maybeSingle()
+  check(error)
+  return data
+}
+
+// The database stamps who, when, the trailer's site and the issue count.
+export async function createInspection({ trailer_id, present, condition, comment, latitude, longitude }) {
+  const { data, error } = await supabase
+    .from('holdings_trailer_inspections')
+    .insert({ trailer_id, present, condition, comment: comment?.trim() || null, latitude, longitude })
+    .select('id')
+    .single()
+  check(error)
+  return data
+}
+
+export async function deleteInspection(id) {
+  const { error } = await supabase.from('holdings_trailer_inspections').delete().eq('id', id)
+  check(error)
+}
+
+// Inspections between two dates (inclusive), newest first, for reports.
+export async function fetchRecentInspections(days = 7) {
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+  const { data, error } = await supabase
+    .from('holdings_trailer_inspections')
+    .select('id, trailer_id, inspected_on, inspector_name, issues_count, label_at_check, imported')
+    .gte('inspected_on', since)
+    .order('inspected_on', { ascending: false })
+  check(error)
+  return data || []
+}
+
+// ── Clients ─────────────────────────────────────────────────
+
+export async function fetchClients({ includeInactive = false } = {}) {
+  let query = supabase.from('holdings_clients').select('*')
+  if (!includeInactive) query = query.eq('is_active', true)
+  const { data, error } = await query.order('name')
+  check(error)
+  return data || []
+}
+
+const CLIENT_FIELDS = ['name', 'insured', 'contact_name', 'phone', 'email', 'notes', 'is_active']
+
+export async function saveClient(client) {
+  const fields = pick(client, CLIENT_FIELDS)
+  if (client.id) {
+    const { data, error } = await supabase.from('holdings_clients').update(fields).eq('id', client.id).select('id')
+    check(error)
+    if (!data?.length) throw new Error('Nothing was saved. Only a manager can change clients.')
+    return client.id
+  }
+  const { data, error } = await supabase.from('holdings_clients').insert(fields).select('id').single()
+  check(error)
+  return data.id
+}
+
+// ── Location (best effort, never blocks a check) ────────────
+
+export function currentPosition(timeoutMs = 8000) {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(null)
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60000 }
+    )
+  })
+}

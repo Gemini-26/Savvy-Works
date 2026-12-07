@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
-import { callCreateUser } from '../services/profileService'
+import { callCreateUser, setDivisionForLogin } from '../services/profileService'
+import { DIVISIONS } from '../../../shared/division'
 
 const ROLES   = ['technician', 'admin', 'viewer']
 const COLORS  = [
@@ -39,6 +40,7 @@ export default function NewUserPage() {
     role:      'technician',
     phone:     '',
     color:     '#3B82F6',
+    division:  'plumbing',
   })
 
   function set(field, value) {
@@ -50,7 +52,17 @@ export default function NewUserPage() {
     setSaving(true)
     setError(null)
     try {
-      await callCreateUser(form)
+      const { division, ...details } = form
+      const created = await callCreateUser(details)
+      // The create-user function makes everyone Plumbing; move them after.
+      if (division !== 'plumbing') {
+        try {
+          await setDivisionForLogin(created?.id, division)
+        } catch (err) {
+          setError(`The user was created, but could not be moved to ${DIVISIONS[division].name}: ${err.message}. Open their page and set the Division there.`)
+          return
+        }
+      }
       navigate('/users/active')
     } catch (err) {
       setError(err.message || 'Failed to create user')
@@ -137,6 +149,19 @@ export default function NewUserPage() {
                 <option key={r} value={r} className="capitalize">{r.charAt(0).toUpperCase() + r.slice(1)}</option>
               ))}
             </select>
+          </Field>
+
+          <Field label="Division" required>
+            <select
+              value={form.division}
+              onChange={e => set('division', e.target.value)}
+              className={inputCls}
+            >
+              {Object.values(DIVISIONS).map(d => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+            <p className="text-xs text-gray-500 mt-1">Which app they use. They sign in on this division's tab of the login page.</p>
           </Field>
 
           <Field label="Phone">

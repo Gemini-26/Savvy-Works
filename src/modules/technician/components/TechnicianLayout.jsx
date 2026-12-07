@@ -7,6 +7,7 @@ import { forgetThisDevice } from '../../../shared/services/pushService'
 import ClockBubble from '../../../shared/components/ClockBubble'
 import PolicyReminder from '../../policies/components/PolicyReminder'
 import Avatar from '../../../shared/components/Avatar'
+import DivisionBadge from '../../../shared/components/DivisionBadge'
 import { useSettings } from '../../settings/settingsStore'
 
 const tabs = [
@@ -34,7 +35,10 @@ export default function TechnicianLayout({ profile }) {
         <NavLink to="/profile" className="flex items-center gap-2.5 min-w-0">
           <Avatar name={profile?.full_name} color={profile?.color} url={profile?.avatar_url} size={36} />
           <div className="min-w-0">
-            <p className="text-sm font-bold text-gray-900 truncate">{profile?.companies?.name || 'SavvyWorks'}</p>
+            <p className="flex items-center gap-1.5 min-w-0">
+              <span className="text-sm font-bold text-gray-900 truncate">{profile?.companies?.name || 'SavvyWorks'}</span>
+              <DivisionBadge division="plumbing" className="shrink-0" />
+            </p>
             <p className="text-xs text-gray-500 truncate">{profile?.full_name}</p>
           </div>
         </NavLink>

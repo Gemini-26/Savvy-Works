@@ -10,6 +10,7 @@ import RefreshButton from '../shared/components/RefreshButton'
 import { forgetThisDevice } from '../shared/services/pushService'
 import ThemePicker from '../shared/components/ThemePicker'
 import ClockBubble from '../shared/components/ClockBubble'
+import DivisionBadge from '../shared/components/DivisionBadge'
 import PolicyReminder from '../modules/policies/components/PolicyReminder'
 import { usePolicyProgress } from '../modules/policies/hooks/usePolicyProgress'
 import { useCurrentUser } from '../hooks/useCurrentUser'
@@ -169,6 +170,9 @@ export default function Layout() {
               {brand.subtitle && <div className="text-[10px] text-gray-500 font-semibold tracking-widest uppercase">{brand.subtitle}</div>}
             </div>
           </NavLink>
+
+          {/* Which app this is (Plumbing / Holdings). */}
+          <DivisionBadge division="plumbing" />
 
           {/* Mobile hamburger */}
           <button

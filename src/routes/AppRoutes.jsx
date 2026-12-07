@@ -29,6 +29,20 @@ import NoProfileScreen from '../components/NoProfileScreen'
 import PageGuard from '../modules/settings/components/PageGuard'
 import { useSettingsBootstrap } from '../modules/settings/useSettingsBootstrap'
 import { registerUnfinishedPaths, useSettings } from '../modules/settings/settingsStore'
+import HoldingsLayout from '../modules/holdings/components/HoldingsLayout'
+import HoldingsHomePage from '../modules/holdings/pages/HoldingsHomePage'
+import HoldingsProfilePage from '../modules/holdings/pages/HoldingsProfilePage'
+import HoldingsJobsPage from '../modules/holdings/pages/HoldingsJobsPage'
+import HoldingsAdminLayout from '../modules/holdings/components/HoldingsAdminLayout'
+import HoldingsDashboardPage from '../modules/holdings/pages/HoldingsDashboardPage'
+import HoldingsRegisterPage from '../modules/holdings/pages/HoldingsRegisterPage'
+import HoldingsClientsPage from '../modules/holdings/pages/HoldingsClientsPage'
+import HoldingsRepairsPage from '../modules/holdings/pages/HoldingsRepairsPage'
+import HoldingsTrailerPage from '../modules/holdings/pages/HoldingsTrailerPage'
+import HoldingsInspectionPage from '../modules/holdings/pages/HoldingsInspectionPage'
+import HoldingsCheckDetailPage from '../modules/holdings/pages/HoldingsCheckDetailPage'
+import { divisionOf, readLoginAttempt, clearLoginAttempt, endWrongDivisionSession, saveLoginTab } from '../shared/division'
+import { setForcedTheme } from '../shared/utils/theme'
 
 registerUnfinishedPaths(UNFINISHED_PATHS)
 
@@ -66,6 +80,32 @@ export default function AppRoutes({ session }) {
     if (session && profile && profile.is_active === false) endDeactivatedSession()
   }, [session, profile])
 
+  // Divisions (src/shared/division.js). Signed in through the other division's
+  // login tab: sign straight back out, and the login page explains. Checked
+  // once per sign-in; the right tab is remembered for next time.
+  const division = profile ? divisionOf(profile) : null
+  const loginAttempt = session && profile ? readLoginAttempt() : null
+  const wrongTab = !!loginAttempt && loginAttempt !== division
+  useEffect(() => {
+    if (!loginAttempt) return
+    if (wrongTab) endWrongDivisionSession(division)
+    else { clearLoginAttempt(); saveLoginTab(division) }
+  }, [loginAttempt, wrongTab, division])
+
+  // Holdings is always blue, black and white.
+  useEffect(() => {
+    if (!session) setForcedTheme(null)
+    else if (division) setForcedTheme(division === 'holdings' ? 'holdings' : null)
+  }, [session, division])
+
+  if (wrongTab) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-50">
+        <p className="text-sm text-gray-500">Signing you out…</p>
+      </div>
+    )
+  }
+
   if (session && profile?.is_active === false) {
     return (
       <div className="flex items-center justify-center h-screen bg-gray-50">
@@ -91,8 +131,24 @@ export default function AppRoutes({ session }) {
   // Team members (a log-in, but used to be a team member: assistants,
   // labourers, painters, plumbers, tilers) get their own, simpler view.
   // An admin always gets the Admin view.
-  const isTeamMember = session && !!profile?.former_team_member_id && profile?.role !== 'admin'
-  const isTechnician = session && profile?.role === 'technician' && !isTeamMember
+  // Savvy Holdings people get the Holdings app: the manager's version for
+  // admins, the drivers' version for everyone else.
+  const isHoldings = session && division === 'holdings'
+  const isHoldingsManager = isHoldings && profile?.role === 'admin'
+  // Shared by both Holdings apps (fragments of <Route>s, not components).
+  const holdingsTrailerRoutes = [
+    <Route key="t" path="trailers/:id" element={<HoldingsTrailerPage profile={profile} />} />,
+    <Route key="tc" path="trailers/:id/check" element={<HoldingsInspectionPage profile={profile} />} />,
+    <Route key="td" path="trailers/:id/checks/:checkId" element={<HoldingsCheckDetailPage profile={profile} />} />,
+  ]
+  const holdingsProfileRoutes = [
+    <Route key="p" path="profile" element={<HoldingsProfilePage profile={profile} />} />,
+    <Route key="pd" path="profile/documents" element={<ProfileDocumentsPage profile={profile} />} />,
+    <Route key="pp" path="profile/policies" element={<MyPoliciesPage profile={profile} />} />,
+    <Route key="ppi" path="profile/policies/:id" element={<PolicyReadPage profile={profile} />} />,
+  ]
+  const isTeamMember = session && !isHoldings && !!profile?.former_team_member_id && profile?.role !== 'admin'
+  const isTechnician = session && !isHoldings && profile?.role === 'technician' && !isTeamMember
 
   return (
     <Router>
@@ -106,7 +162,27 @@ export default function AppRoutes({ session }) {
             link — signed in or not — and deliberately outside both layouts. */}
         <Route path="/sign/:token" element={<PolicyLinkSignPage />} />
 
-        {isTeamMember ? (
+        {isHoldings && isHoldingsManager ? (
+          // Holdings manager (admin): fleet register, clients, repairs.
+          <Route path="/" element={<HoldingsAdminLayout profile={profile} />}>
+            <Route index element={<HoldingsDashboardPage profile={profile} />} />
+            <Route path="trailers" element={<HoldingsRegisterPage profile={profile} />} />
+            <Route path="clients" element={<HoldingsClientsPage profile={profile} />} />
+            <Route path="repairs" element={<HoldingsRepairsPage profile={profile} />} />
+            {holdingsTrailerRoutes}
+            {holdingsProfileRoutes}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        ) : isHoldings ? (
+          // Holdings drivers: weekly trailer checks.
+          <Route path="/" element={<HoldingsLayout profile={profile} />}>
+            <Route index element={<HoldingsHomePage profile={profile} />} />
+            <Route path="jobs" element={<HoldingsJobsPage profile={profile} />} />
+            {holdingsTrailerRoutes}
+            {holdingsProfileRoutes}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        ) : isTeamMember ? (
           <Route path="/" element={<TeamMemberLayout profile={profile} />}>
             <Route index element={<TeamHomePage profile={profile} />} />
             <Route path="hours" element={<TeamHoursPage profile={profile} />} />

@@ -145,6 +145,18 @@ export async function createProfile(profile) {
   if (error) throw error
 }
 
+// Puts a just-created login in a division (create-user always makes Plumbing).
+export async function setDivisionForLogin(authUserId, division) {
+  if (!authUserId) throw new Error('No login id came back')
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ division })
+    .eq('auth_user_id', authUserId)
+    .select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('Profile not found')
+}
+
 export async function updateProfile(id, updates) {
   const { data, error } = await supabase
     .from('profiles')

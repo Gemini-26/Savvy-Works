@@ -233,3 +233,49 @@
   --color-blue-800: #0a4e3d;
   --color-blue-900: #083d31;
 }
+
+
+/* ═══ 5. SAVVY HOLDINGS (forced, not in the picker) ═════════════════════════
+   Everyone in the Holdings division gets this, whatever they picked: white
+   cards, true neutral greys running to black, and the logo's blue as the
+   primary colour. Set by setForcedTheme('holdings') in src/shared/utils/theme.js. */
+:root[data-theme="holdings"] {
+  --app-bg: #f5f5f5;
+
+  --color-gray-50:  #fafafa;
+  --color-gray-100: #f5f5f5;
+  --color-gray-200: #e5e5e5;
+  --color-gray-300: #d4d4d4;
+  --color-gray-400: #a3a3a3;
+  --color-gray-500: #737373;
+  --color-gray-600: #525252;
+  --color-gray-700: #404040;
+  --color-gray-800: #262626;
+  --color-gray-900: #0b0b0b;
+  --color-slate-50:  var(--color-gray-50);
+  --color-slate-100: var(--color-gray-100);
+  --color-slate-600: var(--color-gray-600);
+  --color-slate-700: var(--color-gray-700);
+  --color-slate-800: var(--color-gray-800);
+
+  --color-blue-50:  #ecf8fe;
+  --color-blue-100: #d3effc;
+  --color-blue-200: #a8def8;
+  --color-blue-300: #6fc8f2;
+  --color-blue-400: #36b2ec;
+  --color-blue-500: #14a3e6;
+  --color-blue-600: #0b8ccc;
+  --color-blue-700: #0a70a5;
+  --color-blue-800: #0d5d86;
+  --color-blue-900: #104d6e;
+
+  /* Other accents (highlights, "done" ticks) follow the blue too. Red stays,
+     only for errors and delete buttons. */
+  --color-green-500:   var(--color-blue-500);
+  --color-green-600:   var(--color-blue-600);
+  --color-green-700:   var(--color-blue-700);
+  --color-emerald-500: var(--color-blue-500);
+  --color-emerald-600: var(--color-blue-600);
+  --color-indigo-500:  var(--color-blue-500);
+  --color-indigo-600:  var(--color-blue-600);
+}

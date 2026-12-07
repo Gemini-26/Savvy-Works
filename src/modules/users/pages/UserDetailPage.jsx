@@ -9,6 +9,8 @@ import { History } from 'lucide-react'
 import TeamMemberLogSections from '../components/TeamMemberLogSections'
 import PersonKitCard from '../../items/components/PersonKitCard'
 import { fetchTeamMember } from '../services/teamMembersService'
+import DivisionBadge from '../../../shared/components/DivisionBadge'
+import { DIVISIONS, divisionOf } from '../../../shared/division'
 
 const ROLES  = ['technician', 'admin', 'viewer']
 const COLORS = [
@@ -270,6 +272,22 @@ export default function UserDetailPage() {
                     <option key={r} value={r} className="capitalize">{r.charAt(0).toUpperCase() + r.slice(1)}</option>
                   ))}
                 </select>
+            }
+          </Field>
+
+          <Field label="Division">
+            {ro || !isAdmin
+              ? <p className="py-1.5"><DivisionBadge division={divisionOf(form)} /></p>
+              : <>
+                  <select value={divisionOf(form)} onChange={e => set('division', e.target.value)} className={inputCls}>
+                    {Object.values(DIVISIONS).map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Which app they use. They sign in on this division's tab of the login page.
+                  </p>
+                </>
             }
           </Field>
 

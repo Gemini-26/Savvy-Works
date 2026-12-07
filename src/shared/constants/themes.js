@@ -36,3 +36,9 @@ export const THEMES = [
     preview: { page: '#f3f5f0', card: '#ffffff', line: '#dfe4d8', accent: '#0f7a5f' },
   },
 ]
+
+// Themes a division forces on its people; never offered in the picker.
+// Savvy Holdings: white cards, true greys and black, the logo's blue as primary.
+export const FORCED_THEMES = [
+  { id: 'holdings', label: 'Savvy Holdings', metaColor: '#000000' },
+]
