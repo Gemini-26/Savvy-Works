@@ -47,6 +47,7 @@ async function notifyAdmins(companyId: string, title: string, body: string, link
     .select('id')
     .eq('company_id', companyId)
     .eq('role', 'admin')
+    .eq('division', 'plumbing') // payments are Plumbing's; Holdings admins don't get these
     .eq('is_active', true)
 
   if (!admins?.length) return

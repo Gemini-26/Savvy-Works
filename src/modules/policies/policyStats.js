@@ -10,9 +10,9 @@
 // for that document's totals.
 
 export const AUDIENCE_LABELS = {
-  all: 'Everyone',
-  admin: 'Admins only',
-  technician: 'Technicians only',
+  all: 'Everyone (Plumbing)',
+  admin: 'Admins only (Plumbing)',
+  technician: 'Technicians only (Plumbing)',
   specific: 'Specific people…',
 }
 
@@ -39,8 +39,11 @@ export function appliesTo(doc, person) {
   if (person.isTeamMember) {
     return doc.audience === 'specific' && idsOf(doc.audience_team_member_ids).includes(person.id)
   }
-  if (doc.audience === 'all') return true
   if (doc.audience === 'specific') return !!person.id && idsOf(doc.audience_profile_ids).includes(person.id)
+  // "Everyone" / "Admins" / "Technicians" documents are Plumbing's. Savvy
+  // Holdings people only sign the ones they are picked for by name.
+  if (person.division === 'holdings') return false
+  if (doc.audience === 'all') return true
   return doc.audience === person.role
 }
 

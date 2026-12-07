@@ -145,7 +145,18 @@ Deno.serve(async (req) => {
       else sessionsEnded = data ?? 0
     }
 
-    // 5. Tell them (they see it after signing in again).
+    // 5. A clean bell in the new division: everything from their old one is
+    //    marked read (kept, not deleted, so their history is still there).
+    if (divisionChanges) {
+      const { error } = await adminClient
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('user_id', target.id)
+        .eq('is_read', false)
+      if (error) console.error('Marking old notifications read failed:', error.message)
+    }
+
+    // 6. Tell them (they see it after signing in again).
     const parts: string[] = []
     if (divisionChanges) parts.push(`You now use the ${DIVISION_NAMES[division]} app. Sign in on the ${division === 'holdings' ? 'Holdings' : 'Civils & Plumbing'} tab.`)
     if (emailChanges) parts.push(`Your login email is now ${newEmail}.`)

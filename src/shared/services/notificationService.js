@@ -9,11 +9,16 @@ async function insertAndPush(rows) {
   pushNotifications((data || []).map(r => r.id))
 }
 
+// Plumbing admins only: every alert sent this way is about Plumbing work
+// (jobs, assets, appointments, technicians) or user/system admin, which the
+// Plumbing admins run. Savvy Holdings admins (e.g. the Holdings manager) have
+// their own app and do not get these.
 export async function notifyAdmins({ title, body, link }) {
   const { data: admins, error: adminErr } = await supabase
     .from('profiles')
     .select('id')
     .eq('role', 'admin')
+    .eq('division', 'plumbing')
     .eq('is_active', true)
   if (adminErr) throw adminErr
   if (!admins || admins.length === 0) return

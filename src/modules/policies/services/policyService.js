@@ -175,7 +175,7 @@ export async function fetchPolicyOverviewData() {
   const [docsRes, sigsRes, peopleRes, teamRes] = await Promise.all([
     supabase.from('policy_documents').select(LIST_COLS).order('created_at', { ascending: false }),
     supabase.from('policy_signatures').select('id, document_id, profile_id, team_member_id, signer_name, signer_role, signed_at, document_version, signing_method, recorded_by_name'),
-    supabase.from('profiles').select('id, full_name, role, email').eq('is_active', true).order('full_name'),
+    supabase.from('profiles').select('id, full_name, role, email, division').eq('is_active', true).order('full_name'),
     supabase.from('team_members').select('id, full_name, phone').eq('is_active', true).order('full_name'),
   ])
   if (docsRes.error) throw docsRes.error
@@ -190,7 +190,7 @@ export async function fetchPolicyOverviewData() {
 // inactive on purpose, so they are not offered.)
 export async function fetchAudienceChoices() {
   const [peopleRes, teamRes] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, role').eq('is_active', true).order('full_name'),
+    supabase.from('profiles').select('id, full_name, role, division').eq('is_active', true).order('full_name'),
     supabase.from('team_members').select('id, full_name, role_title').eq('is_active', true).order('full_name'),
   ])
   if (peopleRes.error) throw peopleRes.error
@@ -359,7 +359,7 @@ export async function deletePolicy(id) {
 // ── Admin: reminders ─────────────────────────────────────────────────────────
 
 async function activePeople() {
-  const { data, error } = await supabase.from('profiles').select('id, role').eq('is_active', true)
+  const { data, error } = await supabase.from('profiles').select('id, role, division').eq('is_active', true)
   if (error) throw error
   return data || []
 }
