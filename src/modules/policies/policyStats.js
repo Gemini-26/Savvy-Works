@@ -2,9 +2,13 @@
 // database, no React) so the counting rules live in one place and are easy to
 // check on their own.
 //
-// A person is asked to sign every ACTIVE document aimed at them: audience "all",
-// audience equal to their role, or "specific" with their name ticked. Team
-// members (helpers with no login) can only be asked through "specific".
+// A person is asked to sign every ACTIVE document aimed at them. Audiences:
+//   all / admin / technician   Plumbing: everyone / its admins / technicians
+//   driver / holdings          Savvy Holdings: its drivers / everyone in it
+//   everyone                   both divisions
+//   specific                   the people ticked by name
+// Team members (helpers with no login) can only be asked through "specific".
+// The database's policy_audience_includes() is the same rule.
 // Superseded and archived documents never count as outstanding, and a signature
 // made by someone who is not (or no longer) in a document's audience is ignored
 // for that document's totals.
@@ -13,6 +17,9 @@ export const AUDIENCE_LABELS = {
   all: 'Everyone (Plumbing)',
   admin: 'Admins only (Plumbing)',
   technician: 'Technicians only (Plumbing)',
+  driver: 'Holdings drivers',
+  holdings: 'Everyone in Holdings',
+  everyone: 'Everyone (Plumbing and Holdings)',
   specific: 'Specific people…',
 }
 
@@ -40,9 +47,12 @@ export function appliesTo(doc, person) {
     return doc.audience === 'specific' && idsOf(doc.audience_team_member_ids).includes(person.id)
   }
   if (doc.audience === 'specific') return !!person.id && idsOf(doc.audience_profile_ids).includes(person.id)
-  // "Everyone" / "Admins" / "Technicians" documents are Plumbing's. Savvy
-  // Holdings people only sign the ones they are picked for by name.
-  if (person.division === 'holdings') return false
+  if (doc.audience === 'everyone') return true
+  const holdings = person.division === 'holdings'
+  if (doc.audience === 'holdings') return holdings
+  if (doc.audience === 'driver') return holdings && person.role !== 'admin'
+  // "Everyone" / "Admins" / "Technicians" documents are Plumbing's.
+  if (holdings) return false
   if (doc.audience === 'all') return true
   return doc.audience === person.role
 }

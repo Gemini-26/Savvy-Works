@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { FolderOpen, Briefcase, User, ChevronRight, Sparkles } from 'lucide-react'
 import Avatar from '../../../shared/components/Avatar'
-import PolicyReminder from '../../policies/components/PolicyReminder'
 import { HOLDINGS } from '../../../shared/division'
 
 function greeting(now = new Date()) {
@@ -41,8 +40,6 @@ export default function HoldingsHomePage({ profile }) {
           <p className="text-sm" style={{ color: 'rgba(255,255,255,0.65)' }}>Welcome to Savvy Holdings Group</p>
         </div>
       </section>
-
-      <PolicyReminder profile={profile} />
 
       {/* Quick links */}
       <section className="space-y-2">

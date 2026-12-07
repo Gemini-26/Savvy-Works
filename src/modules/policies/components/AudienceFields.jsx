@@ -8,6 +8,7 @@ const ROLE_GROUPS = [
   ['technician', 'Technicians'],
   ['admin', 'Admins'],
   ['viewer', 'Viewers'],
+  ['driver', 'Holdings drivers'],
 ]
 
 const toggle = (list, id) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])

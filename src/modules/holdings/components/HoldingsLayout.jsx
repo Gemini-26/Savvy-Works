@@ -7,6 +7,7 @@ import { forgetThisDevice } from '../../../shared/services/pushService'
 import { HOLDINGS } from '../../../shared/division'
 import DivisionBadge from '../../../shared/components/DivisionBadge'
 import HoldingsClockButton from './HoldingsClockButton'
+import PolicyReminder from '../../policies/components/PolicyReminder'
 
 const tabs = [
   { to: '/',                  label: 'Home',      icon: Home, end: true },
@@ -19,7 +20,7 @@ const tabs = [
 // gets this instead of the Plumbing app, whatever their role. Blue, black and
 // white throughout: the chrome here uses fixed colours, and the pages inside
 // get the forced 'holdings' theme (src/themes.css) so shared screens match.
-export default function HoldingsLayout() {
+export default function HoldingsLayout({ profile }) {
   async function handleLogout() {
     await forgetThisDevice()
     await supabase.auth.signOut()
@@ -62,6 +63,8 @@ export default function HoldingsLayout() {
           Save button) stick to the screen. --holdings-bottom = bottom bar height. */}
       <main className="flex-1 pb-safe-24" style={{ '--holdings-bottom': '68px' }}>
         <div className="max-w-3xl mx-auto">
+          {/* Policies & procedures waiting to be signed: on every screen until done. */}
+          <PolicyReminder profile={profile} tone="holdings" className="mx-4 mt-4" />
           <Outlet />
         </div>
       </main>

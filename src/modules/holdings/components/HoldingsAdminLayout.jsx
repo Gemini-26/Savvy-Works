@@ -7,6 +7,7 @@ import Avatar from '../../../shared/components/Avatar'
 import { forgetThisDevice } from '../../../shared/services/pushService'
 import { HOLDINGS } from '../../../shared/division'
 import HoldingsClockButton from './HoldingsClockButton'
+import PolicyReminder from '../../policies/components/PolicyReminder'
 
 const NAV = [
   { to: '/',         label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -102,6 +103,7 @@ export default function HoldingsAdminLayout({ profile }) {
 
         <main className="flex-1 pb-safe-24 lg:pb-8 [--holdings-bottom:68px] lg:[--holdings-bottom:16px]">
           <div className="max-w-6xl mx-auto">
+            <PolicyReminder profile={profile} tone="holdings" className="mx-4 mt-4 lg:mx-8 lg:mt-6" />
             <Outlet />
           </div>
         </main>
