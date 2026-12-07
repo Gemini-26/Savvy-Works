@@ -392,6 +392,69 @@ async function applyChange(
   return `changed ${changed.join(', ')}` + (loginChanged.length ? ` (login ${loginChanged.join(' + ')} updated too)` : ' (vault record only)')
 }
 
+// ── Capture a password at sign-in ────────────────────────────────────────────
+// The caller proves who they are with their own freshly-issued token; the
+// password is the one they just signed in with, so it is known to be correct.
+// Saved encrypted to their own vault entry only. Best effort: a failure here
+// must never affect their login, so it always answers 200.
+async function captureOwnLogin(authHeader: string | null, password: string): Promise<Response> {
+  try {
+    if (!authHeader || !password || !vaultKeyConfigured()) return json({ ok: false })
+    const { data: { user }, error } = await db.auth.getUser(authHeader.replace('Bearer ', ''))
+    if (error || !user) return json({ ok: false })
+
+    const { data: profile } = await db
+      .from('profiles')
+      .select('id, company_id, full_name, email, former_team_member_id, is_active')
+      .eq('auth_user_id', user.id)
+      .maybeSingle()
+    if (!profile || !profile.company_id || profile.is_active === false) return json({ ok: false })
+
+    const { data: entry } = await db
+      .from('credential_vault_entries')
+      .select('id, password_cipher, notes')
+      .eq('profile_id', profile.id)
+      .eq('company_id', profile.company_id)
+      .maybeSingle()
+
+    if (!entry) {
+      const id = crypto.randomUUID()
+      await db.from('credential_vault_entries').insert({
+        id,
+        company_id: profile.company_id,
+        profile_id: profile.id,
+        former_team_member_id: profile.former_team_member_id,
+        full_name: profile.full_name || profile.email || 'Unnamed',
+        username: profile.email,
+        email: profile.email,
+        password_cipher: await encryptSecret(password, id),
+        password_set_at: new Date().toISOString(),
+      })
+      return json({ ok: true })
+    }
+
+    // Only rewrite when the stored password is missing or has changed, so a
+    // daily login does not keep resetting "password saved" to today.
+    let same = false
+    if (entry.password_cipher) {
+      try { same = (await decryptSecret(entry.password_cipher, entry.id)) === password } catch { same = false }
+    }
+    if (same) return json({ ok: true })
+
+    const autoNote = !!entry.notes && /not on record|No password chosen|Password not saved/i.test(entry.notes)
+    await db.from('credential_vault_entries').update({
+      password_cipher: await encryptSecret(password, entry.id),
+      password_set_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      ...(autoNote ? { notes: null } : {}),
+    }).eq('id', entry.id)
+    return json({ ok: true })
+  } catch (err) {
+    console.error('vault capture failed', (err as Error).message)
+    return json({ ok: false })
+  }
+}
+
 // ── Handler ─────────────────────────────────────────────────────────────────
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -401,10 +464,21 @@ Deno.serve(async (req) => {
     if (!supabaseUrl || !serviceRoleKey || !anonKey) return json({ error: 'Server misconfigured' }, 500)
 
     const authHeader = req.headers.get('Authorization')
-    const caller = await loadCaller(authHeader)
-    const userAgent = clean(req.headers.get('user-agent'), 300)
     const body = await req.json().catch(() => ({}))
     const action = body?.action
+
+    // "capture": called by the app right after any user signs in, with that
+    // user's own token and the password they just logged in with. It saves the
+    // password (encrypted) to their vault entry so IT can see it, creating the
+    // entry if they did not have one. Any active user may call it for their own
+    // login only — no admin, no vault session, and it writes nothing to the
+    // access log (that log is for the vault UI, and a login happens too often).
+    if (action === 'capture') {
+      return await captureOwnLogin(authHeader, typeof body.password === 'string' ? body.password : '')
+    }
+
+    const caller = await loadCaller(authHeader)
+    const userAgent = clean(req.headers.get('user-agent'), 300)
 
     // Only IT may open the vault. "status" still answers, so the page can say so.
     if (action !== 'status' && !caller.isItAdmin) {

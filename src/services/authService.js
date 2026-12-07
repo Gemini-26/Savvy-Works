@@ -64,6 +64,26 @@ export async function getMyCompanyId() {
   return profile?.company_id ?? null
 }
 
+// Saves the password just used to sign in into the Credential Vault (encrypted
+// server-side) so IT can see it. Best-effort and silent — a failure here must
+// never affect the person's login. Called right after a successful sign-in,
+// while the session token is fresh, so the server can confirm who is calling.
+export async function captureLoginPassword(password) {
+  try {
+    if (!password) return
+    const { data } = await supabase.auth.getSession()
+    const token = data?.session?.access_token
+    if (!token) return
+    const url = import.meta.env.VITE_SUPABASE_URL
+    const anon = import.meta.env.VITE_SUPABASE_ANON_KEY
+    await fetch(`${url}/functions/v1/credential-vault`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: 'capture', password }),
+    })
+  } catch { /* never block login */ }
+}
+
 // Records a login event for the "User Logs" admin page. Best-effort —
 // never let a logging failure block sign-in.
 export async function logLoginEvent() {

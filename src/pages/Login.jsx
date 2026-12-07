@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { logLoginEvent, DEACTIVATED_FLAG, DEACTIVATED_MESSAGE } from '../services/authService'
+import { logLoginEvent, captureLoginPassword, DEACTIVATED_FLAG, DEACTIVATED_MESSAGE } from '../services/authService'
 import { HOLDINGS, readLoginTab, saveLoginTab, markLoginAttempt, readWrongTabMessage, clearWrongTabMessage } from '../shared/division'
 
 // The login page has a tab per division (see src/shared/division.js). A person
@@ -100,6 +100,7 @@ export default function Login() {
       setError(banned ? DEACTIVATED_MESSAGE : error.message)
     } else {
       logLoginEvent().catch(() => {})
+      captureLoginPassword(password).catch(() => {})
     }
     setLoading(false)
   }
