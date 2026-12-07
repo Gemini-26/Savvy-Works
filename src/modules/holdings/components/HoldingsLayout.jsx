@@ -6,6 +6,7 @@ import RefreshButton from '../../../shared/components/RefreshButton'
 import { forgetThisDevice } from '../../../shared/services/pushService'
 import { HOLDINGS } from '../../../shared/division'
 import DivisionBadge from '../../../shared/components/DivisionBadge'
+import HoldingsClockButton from './HoldingsClockButton'
 
 const tabs = [
   { to: '/',                  label: 'Home',      icon: Home, end: true },
@@ -82,6 +83,8 @@ export default function HoldingsLayout() {
           </NavLink>
         ))}
       </nav>
+
+      <HoldingsClockButton />
     </div>
   )
 }

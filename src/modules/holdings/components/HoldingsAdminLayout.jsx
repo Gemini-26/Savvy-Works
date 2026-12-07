@@ -6,6 +6,7 @@ import RefreshButton from '../../../shared/components/RefreshButton'
 import Avatar from '../../../shared/components/Avatar'
 import { forgetThisDevice } from '../../../shared/services/pushService'
 import { HOLDINGS } from '../../../shared/division'
+import HoldingsClockButton from './HoldingsClockButton'
 
 const NAV = [
   { to: '/',         label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -121,6 +122,8 @@ export default function HoldingsAdminLayout({ profile }) {
           </NavLink>
         ))}
       </nav>
+
+      <HoldingsClockButton />
     </div>
   )
 }
