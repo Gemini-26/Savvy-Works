@@ -6,6 +6,7 @@ import {
   Handshake, User, Users, LayoutDashboard, Palette, PenLine,
 } from 'lucide-react'
 import NotificationBell from '../shared/components/NotificationBell'
+import RefreshButton from '../shared/components/RefreshButton'
 import { forgetThisDevice } from '../shared/services/pushService'
 import ThemePicker from '../shared/components/ThemePicker'
 import ClockBubble from '../shared/components/ClockBubble'
@@ -190,6 +191,7 @@ export default function Layout() {
               <Users size={14}/><span>CRM</span>
             </NavLink>}
             {brand.showMessages && <button className="p-2 rounded-md text-gray-500 hover:bg-gray-100 transition-colors"><MessageSquare size={16}/></button>}
+            <RefreshButton className="p-2 rounded-md text-gray-500 hover:bg-gray-100 transition-colors disabled:opacity-60" />
             <NotificationBell />
             {brand.showPartners && <NavLink to="/partners" className={({ isActive }) =>
               `hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors

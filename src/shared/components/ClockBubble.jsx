@@ -13,6 +13,7 @@ import JobSitePicker from './JobSitePicker'
 import { useFloatingBubble } from '../hooks/useFloatingBubble'
 import ClockedInColumns from './ClockedInColumns'
 import ClockInNotice from './ClockInNotice'
+import RefreshButton from './RefreshButton'
 import { useSettings } from '../../modules/settings/settingsStore'
 import { canClockInCasuals, isOwnCasualShift, teamClockRules, canClockOutTeamShift, userClockRules, canClockOutUserShift } from '../utils/teamClockRules'
 import LeaderCodeModal from './LeaderCodeModal'
@@ -385,9 +386,12 @@ export default function ClockBubble() {
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-gray-900 uppercase tracking-wide">Work Shift</span>
-            <button onClick={() => setOpen(false)} className="text-gray-400 hover:text-gray-600">
-              <X size={14} />
-            </button>
+            <div className="flex items-center gap-3">
+              <RefreshButton label="Refresh" className="text-[11px] font-semibold text-blue-600 disabled:opacity-60" />
+              <button onClick={() => setOpen(false)} className="text-gray-400 hover:text-gray-600" aria-label="Close">
+                <X size={14} />
+              </button>
+            </div>
           </div>
           {shift ? (
             <>

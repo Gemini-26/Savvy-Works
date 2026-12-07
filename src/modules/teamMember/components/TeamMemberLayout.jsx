@@ -2,6 +2,7 @@ import { Outlet, NavLink } from 'react-router-dom'
 import { Clock, CalendarClock, Briefcase, User, LogOut } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import NotificationBell from '../../../shared/components/NotificationBell'
+import RefreshButton from '../../../shared/components/RefreshButton'
 import { forgetThisDevice } from '../../../shared/services/pushService'
 import PolicyReminder from '../../policies/components/PolicyReminder'
 import Avatar from '../../../shared/components/Avatar'
@@ -34,6 +35,7 @@ export default function TeamMemberLayout({ profile }) {
           </div>
         </NavLink>
         <div className="flex items-center gap-1">
+          <RefreshButton />
           <NotificationBell />
           <button onClick={handleLogout} className="p-2 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600" aria-label="Log out">
             <LogOut size={18} />

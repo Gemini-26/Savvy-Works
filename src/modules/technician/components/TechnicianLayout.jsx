@@ -2,6 +2,7 @@ import { Outlet, NavLink } from 'react-router-dom'
 import { Briefcase, CalendarDays, User, LogOut, Wrench } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import NotificationBell from '../../../shared/components/NotificationBell'
+import RefreshButton from '../../../shared/components/RefreshButton'
 import { forgetThisDevice } from '../../../shared/services/pushService'
 import ClockBubble from '../../../shared/components/ClockBubble'
 import PolicyReminder from '../../policies/components/PolicyReminder'
@@ -38,6 +39,7 @@ export default function TechnicianLayout({ profile }) {
           </div>
         </NavLink>
         <div className="flex items-center gap-1">
+          <RefreshButton />
           <NotificationBell />
           <button
             onClick={handleLogout}
