@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { fetchClients, createTrailer, updateTrailer } from '../services/fleetService'
+import { fetchClients, createTrailer, updateTrailer, resolveClientChoice } from '../services/fleetService'
 import { STATUSES, TRAILER_TYPES, TRAILER_SIZES } from '../fleet'
 import { Sheet, Field, inputCls, PrimaryButton, ErrorNote } from './ui'
+import TrailerClientFields from './TrailerClientFields'
 
 const EMPTY = {
   serial_no: '', tracker_serial: '', tracker_ref: '', license_reg: '',
   label: '', client_id: '', status: 'vacant', location: '40',
   trailer_type: 'Eyelid', trailer_size: '3m x 6m', notes: '', is_active: true,
+  new_client_name: '',
 }
 
 // Managers: add a trailer, or edit all of a trailer's details.
@@ -34,7 +36,8 @@ export default function TrailerFormSheet({ trailer, onClose, onSaved }) {
     setSaving(true)
     setError('')
     try {
-      const fields = { ...form, client_id: form.client_id || null }
+      const fields = { ...form, client_id: await resolveClientChoice(form) }
+      delete fields.new_client_name
       for (const k of Object.keys(fields)) if (typeof fields[k] === 'string') fields[k] = fields[k].trim()
       if (editing) {
         await updateTrailer(trailer.id, fields)
@@ -88,15 +91,11 @@ export default function TrailerFormSheet({ trailer, onClose, onSaved }) {
           {Object.entries(STATUSES).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
         </select>
       </Field>
-      <Field label="Client">
-        <select value={form.client_id || ''} onChange={e => set('client_id', e.target.value)} className={inputCls}>
-          <option value="">— Not linked to a client —</option>
-          {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </Field>
-      <Field label="Trailer name" hint='As the drivers call it, e.g. "CLIENT NAME 1".'>
-        <input value={form.label || ''} onChange={e => set('label', e.target.value)} className={inputCls} />
-      </Field>
+      <TrailerClientFields
+        clients={clients}
+        value={form}
+        onChange={patch => setForm(f => ({ ...f, ...patch }))}
+      />
       <Field label="Location" hint='"40" is the Savvy property.'>
         <input value={form.location || ''} onChange={e => set('location', e.target.value)} className={inputCls} />
       </Field>

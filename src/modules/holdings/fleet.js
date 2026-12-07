@@ -103,6 +103,53 @@ export function inspectionProblems(present = {}, condition = {}, { includeFair =
   return out
 }
 
+// ── Client from the trailer name ───────────────────────────
+// The rule the Holdings team uses: the client is the trailer's name without
+// its number ("EFF 4" → EFF, "SPUR 5 TAWNY CREEK" → SPUR). When a name has
+// a "/" or "\" in it, the part after it is the client
+// ("MATTRESS COMPANY 27\ MATTRESS OUTLET" → MATTRESS OUTLET).
+const tidy = s => (s || '').toUpperCase().replace(/\s+/g, ' ').trim()
+const wordsOf = s => tidy(s).split(/[^A-Z0-9&]+/).filter(Boolean)
+
+export function clientNameFromLabel(label) {
+  let s = tidy(label)
+  const parts = s.split(/[/\\]/).map(p => p.trim()).filter(Boolean)
+  if (parts.length > 1) s = parts[parts.length - 1]
+  // Cut at the first number, attached ("SPUR1") or not ("SPUR 5 ...").
+  const cut = s.search(/\d/)
+  if (cut > 0) s = s.slice(0, cut)
+  return s.replace(/[\s\-–,.#:]+$/, '').trim()
+}
+
+// A client of its own for one trailer: its full name without the number
+// ("SPUR 5 TAWNY CREEK" → SPUR TAWNY CREEK).
+export function ownClientNameFromLabel(label) {
+  return tidy(label).replace(/\d+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–,.#:]+|[\s\-–,.#:]+$/g, '').trim()
+}
+
+// Which client a trailer name belongs to:
+//   { kind: 'existing', client }   one client fits
+//   { kind: 'new', name }          no client has this name yet
+//   { kind: 'unsure', options }    more than one could fit: someone must pick
+//   { kind: 'none' }               no name typed
+export function clientForLabel(label, clients = []) {
+  const name = clientNameFromLabel(label)
+  if (!name) return { kind: 'none' }
+  const active = clients.filter(c => c.is_active !== false)
+  const exact = active.find(c => tidy(c.name) === name)
+  if (exact) return { kind: 'existing', client: exact, name }
+  // "PIZZA BABY" fits "PIZZA BABY / ANDREAS"; "BERGVALLEI" fits
+  // "CENTRAL DEV MAIN - BERGVALLEI": every word of the name is in the client's.
+  const want = wordsOf(name)
+  const fits = active.filter(c => {
+    const have = new Set(wordsOf(c.name))
+    return want.every(w => have.has(w))
+  })
+  if (fits.length === 1) return { kind: 'existing', client: fits[0], name }
+  if (fits.length > 1) return { kind: 'unsure', options: fits, name }
+  return { kind: 'new', name }
+}
+
 // Search box: every word must appear in the trailer's names or numbers.
 export function matchesSearch(t, term) {
   if (!term) return true

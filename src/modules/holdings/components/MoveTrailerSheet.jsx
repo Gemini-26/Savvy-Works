@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { fetchClients, moveTrailer } from '../services/fleetService'
+import { fetchClients, moveTrailer, resolveClientChoice } from '../services/fleetService'
 import { STATUSES } from '../fleet'
 import { Sheet, Field, inputCls, PrimaryButton, ErrorNote } from './ui'
+import TrailerClientFields from './TrailerClientFields'
 
 // Move a trailer: to a client's site, back to the property ("40"), the
 // impound or the workshop. Drivers and managers can both do this; the
@@ -13,6 +14,7 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
     client_id: trailer.client_id || '',
     label: trailer.label || '',
     location: trailer.location || '',
+    new_client_name: '',
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -30,11 +32,6 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
     }))
   }
 
-  function pickClient(id) {
-    const client = clients.find(c => c.id === id)
-    setForm(f => ({ ...f, client_id: id, label: f.label || client?.name || '' }))
-  }
-
   async function save() {
     if (form.status === 'deployed' && !form.label.trim() && !form.client_id) {
       setError('Say which client the trailer is with.')
@@ -47,9 +44,10 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
     setSaving(true)
     setError('')
     try {
+      const client_id = form.status === 'vacant' ? null : await resolveClientChoice(form)
       await moveTrailer(trailer.id, {
         status: form.status,
-        client_id: form.client_id || null,
+        client_id,
         label: form.label.trim() || null,
         location: form.location.trim(),
       })
@@ -83,15 +81,12 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
 
       {form.status === 'deployed' && (
         <>
-          <Field label="Client" hint="Not in the list? Type the name below; a manager can link it later.">
-            <select value={form.client_id} onChange={e => pickClient(e.target.value)} className={inputCls}>
-              <option value="">— Not linked to a client —</option>
-              {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Trailer name" hint='As you call it, e.g. "CLIENT NAME 1".'>
-            <input value={form.label} onChange={e => set('label', e.target.value)} className={inputCls} placeholder="Client name and number" />
-          </Field>
+          <TrailerClientFields
+            clients={clients}
+            value={form}
+            onChange={patch => setForm(f => ({ ...f, ...patch }))}
+            labelHint='As you call it, e.g. "CLIENT NAME 1". The client is the name without its number.'
+          />
         </>
       )}
 

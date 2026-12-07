@@ -113,7 +113,14 @@ export default function HoldingsTrailerPage({ profile }) {
         <Detail label="Type" value={trailer.trailer_type} />
         <Detail label="Size" value={trailer.trailer_size} />
         <div className="col-span-2">
-          <Detail label="Client" value={trailer.client_name ? `${trailer.client_name}${trailer.client_insured === false ? ' · not insured' : ''}` : 'Not linked to a client'} />
+          <Detail
+            label="Client"
+            value={trailer.client_name
+              ? (isManager
+                ? <Link to={`/clients/${trailer.client_id}`} className="text-blue-700 hover:underline">{trailer.client_name}{trailer.client_insured === false ? ' · not insured' : ''}</Link>
+                : `${trailer.client_name}${trailer.client_insured === false ? ' · not insured' : ''}`)
+              : 'Not linked to a client'}
+          />
         </div>
         {trailer.notes && <div className="col-span-2"><Detail label="Notes" value={trailer.notes} /></div>}
       </section>

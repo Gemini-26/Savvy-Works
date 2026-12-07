@@ -114,7 +114,24 @@ export async function fetchClients({ includeInactive = false } = {}) {
   return data || []
 }
 
-const CLIENT_FIELDS = ['name', 'insured', 'contact_name', 'phone', 'email', 'notes', 'is_active']
+export async function fetchClient(id) {
+  const { data, error } = await supabase.from('holdings_clients').select('*').eq('id', id).maybeSingle()
+  check(error)
+  return data
+}
+
+// A client's trailers (active ones), for the client page.
+export async function fetchClientTrailers(clientId) {
+  const { data, error } = await supabase
+    .from('holdings_trailer_overview')
+    .select('*')
+    .eq('client_id', clientId)
+    .eq('is_active', true)
+  check(error)
+  return data || []
+}
+
+const CLIENT_FIELDS =['name', 'insured', 'contact_name', 'phone', 'email', 'notes', 'is_active']
 
 export async function saveClient(client) {
   const fields = pick(client, CLIENT_FIELDS)
@@ -127,6 +144,21 @@ export async function saveClient(client) {
   const { data, error } = await supabase.from('holdings_clients').insert(fields).select('id').single()
   check(error)
   return data.id
+}
+
+// Find the client with this name, or add it (anyone in Holdings may; the
+// database only lets this set a name). Returns the client's id.
+export async function clientIdForName(name) {
+  const { data, error } = await supabase.rpc('holdings_client_for_name', { p_name: name })
+  check(error)
+  return data
+}
+
+// The client fields of a trailer form → the client_id to save.
+// client_id 'new' means "add the client typed in new_client_name".
+export async function resolveClientChoice({ client_id, new_client_name }) {
+  if (client_id === 'new') return new_client_name?.trim() ? clientIdForName(new_client_name) : null
+  return client_id || null
 }
 
 // ── Location (best effort, never blocks a check) ────────────
