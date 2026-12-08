@@ -8,6 +8,7 @@ import DuplicateListModal from './DuplicateListModal'
 import PinDialog from './PinDialog'
 import EditAssetModal from './EditAssetModal'
 import DriverVehiclePanel from './vehicles/DriverVehiclePanel'
+import PersonToolChecksPanel from './toolchecks/PersonToolChecksPanel'
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import { useAssetCategories } from '../hooks/useAssetCategories'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
@@ -320,7 +321,7 @@ function ListTypeTab({ technician, listType, technicians, categories, adminProfi
 }
 
 export default function TechnicianAssetsPanel({ technician, technicians, adminProfile, onBack, initialSubTab = 'tools' }) {
-  const [subTab, setSubTab] = useState(['tools', 'inventory', 'vehicle'].includes(initialSubTab) ? initialSubTab : 'tools')
+  const [subTab, setSubTab] = useState(['tools', 'inventory', 'vehicle', 'toolcheck'].includes(initialSubTab) ? initialSubTab : 'tools')
   const [totalLiability, setTotalLiability] = useState(null)
   const { categories } = useAssetCategories()
 
@@ -347,10 +348,10 @@ export default function TechnicianAssetsPanel({ technician, technicians, adminPr
         </span>
       </div>
 
-      <div className="flex gap-1 border-b border-gray-200 mb-3">
-        {[{ key: 'tools', label: 'Tools' }, { key: 'inventory', label: 'Inventory' }, { key: 'vehicle', label: 'Vehicle' }].map(t => (
+      <div className="flex gap-1 border-b border-gray-200 mb-3 overflow-x-auto">
+        {[{ key: 'tools', label: 'Tools' }, { key: 'inventory', label: 'Inventory' }, { key: 'toolcheck', label: 'Tool check' }, { key: 'vehicle', label: 'Vehicle' }].map(t => (
           <button key={t.key} onClick={() => setSubTab(t.key)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${subTab === t.key ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${subTab === t.key ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>
             {t.label}
           </button>
         ))}
@@ -358,6 +359,8 @@ export default function TechnicianAssetsPanel({ technician, technicians, adminPr
 
       {subTab === 'vehicle' ? (
         <DriverVehiclePanel person={technician} />
+      ) : subTab === 'toolcheck' ? (
+        <PersonToolChecksPanel person={technician} onOpenTools={() => setSubTab('tools')} />
       ) : (
         <ListTypeTab technician={technician} listType={subTab} technicians={technicians} categories={categories} adminProfile={adminProfile} onListsChanged={refreshTotalLiability} />
       )}

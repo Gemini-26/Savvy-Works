@@ -5,6 +5,7 @@ import PageContainer from '../../../shared/components/PageContainer.jsx'
 import ThemePicker from '../../../shared/components/ThemePicker'
 import PolicyCard from '../../policies/components/PolicyCard'
 import VehicleProfileCard from '../../items/components/vehicles/VehicleProfileCard'
+import ToolCheckProfileCard from '../../items/components/toolchecks/ToolCheckProfileCard'
 import { fetchActiveShift, clockInForWork, clockOutForWork, fetchShiftHistory, onWorkShiftChange } from '../../../shared/services/workShiftService'
 import { formatTime, formatDateTime, formatDate, toDateStr } from '../../../shared/utils/formatDate'
 import ClockHoursSummary from '../../../shared/components/ClockHoursSummary'
@@ -178,6 +179,7 @@ export default function MyProfilePage({ profile }) {
       <PolicyCard profile={profile} className="p-6 max-w-lg" />
 
       <VehicleProfileCard profile={profile} className="p-6 max-w-lg" />
+      <ToolCheckProfileCard profile={profile} className="p-6 max-w-lg" />
 
       <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-lg space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-gray-900">

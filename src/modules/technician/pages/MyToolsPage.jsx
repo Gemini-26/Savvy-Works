@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import MyVehiclePage from '../../items/pages/MyVehiclePage'
+import MyToolChecksPage from '../../items/pages/MyToolChecksPage'
 import { Wrench, RotateCcw, Search, MoreVertical } from 'lucide-react'
 import {
   fetchMyTools, fetchLentOutTools,
@@ -151,7 +152,7 @@ function ToolDetailModal({ tool, profile, onCancel, onRequestStoreroom, onReques
 export default function MyToolsPage({ profile }) {
   // ?tab=vehicle opens the Vehicle tab (the driver's "check to sign" notification lands there).
   const [searchParams] = useSearchParams()
-  const [tab, setTab] = useState(searchParams.get('tab') === 'vehicle' ? 'vehicle' : 'storeroom')
+  const [tab, setTab] = useState(['vehicle', 'toolcheck'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'storeroom')
   // On a phone the tab bar scrolls sideways: keep the chosen tab in sight
   // (opening straight on My Vehicle would otherwise hide it off the edge).
   const tabBarRef = useRef(null)
@@ -361,6 +362,7 @@ export default function MyToolsPage({ profile }) {
     { key: 'mine', label: 'My Tools' },
     { key: 'inventory', label: 'My Inventory' },
     { key: 'colleagues', label: "My Colleague's Tools" },
+    { key: 'toolcheck', label: 'Tool check' },
     { key: 'vehicle', label: 'My Vehicle' },
   ]
 
@@ -408,6 +410,7 @@ export default function MyToolsPage({ profile }) {
       </div>
 
       {tab === 'vehicle' && <MyVehiclePage profile={profile} embedded />}
+      {tab === 'toolcheck' && <MyToolChecksPage profile={profile} embedded />}
 
       {tab === 'storeroom' && (
         <div className="space-y-5">

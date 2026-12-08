@@ -19,6 +19,7 @@ import MySchedulePage from '../modules/technician/pages/MySchedulePage'
 import ProfilePage from '../modules/technician/pages/ProfilePage'
 import MyToolsPage from '../modules/technician/pages/MyToolsPage'
 import MyVehiclePage from '../modules/items/pages/MyVehiclePage'
+import MyToolChecksPage from '../modules/items/pages/MyToolChecksPage'
 import MyProfilePage from '../modules/users/pages/MyProfilePage'
 import ProfileDocumentsPage from '../modules/users/pages/ProfileDocumentsPage'
 import MyPoliciesPage from '../modules/policies/pages/MyPoliciesPage'
@@ -193,6 +194,7 @@ export default function AppRoutes({ session }) {
             <Route path="profile/documents" element={<ProfileDocumentsPage profile={profile} />} />
             <Route path="profile/policies" element={<MyPoliciesPage profile={profile} />} />
             <Route path="profile/vehicle" element={<MyVehiclePage profile={profile} />} />
+            <Route path="profile/tool-checks" element={<MyToolChecksPage profile={profile} />} />
             <Route path="profile/policies/:id" element={<PolicyReadPage profile={profile} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
@@ -206,6 +208,7 @@ export default function AppRoutes({ session }) {
             <Route path="profile/documents" element={<ProfileDocumentsPage profile={profile} />} />
             <Route path="profile/policies" element={<MyPoliciesPage profile={profile} />} />
             <Route path="profile/vehicle" element={settings.technicianApp.showTools ? <Navigate to="/tools?tab=vehicle" replace /> : <MyVehiclePage profile={profile} />} />
+            <Route path="profile/tool-checks" element={settings.technicianApp.showTools ? <Navigate to="/tools?tab=toolcheck" replace /> : <MyToolChecksPage profile={profile} />} />
             <Route path="profile/policies/:id" element={<PolicyReadPage profile={profile} />} />
             <Route path="profile/policies/:id/for/:memberId" element={<PolicySignForTeamMemberPage profile={profile} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
@@ -220,6 +223,7 @@ export default function AppRoutes({ session }) {
             <Route path="profile/documents" element={<ProfileDocumentsPage profile={profile} />} />
             <Route path="profile/policies" element={<MyPoliciesPage profile={profile} />} />
             <Route path="profile/vehicle" element={<MyVehiclePage profile={profile} />} />
+            <Route path="profile/tool-checks" element={<MyToolChecksPage profile={profile} />} />
             <Route path="profile/policies/:id" element={<PolicyReadPage profile={profile} />} />
             <Route path="profile/policies/:id/for/:memberId" element={<PolicySignForTeamMemberPage profile={profile} />} />
 
