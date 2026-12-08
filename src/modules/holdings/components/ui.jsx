@@ -104,7 +104,7 @@ export function TrailerIdsLine({ trailer, className = '' }) {
 // Bottom sheet on phones, centred dialog on bigger screens.
 export function Sheet({ title, onClose, children, footer }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-[9998] flex items-end sm:items-center justify-center bg-black/50" onClick={onClose}>
       <div
         className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col"
         onClick={e => e.stopPropagation()}

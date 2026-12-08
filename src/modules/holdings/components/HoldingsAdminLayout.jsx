@@ -1,5 +1,5 @@
 import { Outlet, NavLink } from 'react-router-dom'
-import { LayoutDashboard, Truck, Building2, Wrench, User, LogOut } from 'lucide-react'
+import { LayoutDashboard, Truck, Building2, Users, Wrench, User, LogOut } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import NotificationBell from '../../../shared/components/NotificationBell'
 import RefreshButton from '../../../shared/components/RefreshButton'
@@ -13,6 +13,7 @@ const NAV = [
   { to: '/',         label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/trailers', label: 'Trailers',  icon: Truck },
   { to: '/clients',  label: 'Clients',   icon: Building2 },
+  { to: '/staff',    label: 'My staff',  icon: Users },
   { to: '/repairs',  label: 'Repairs',   icon: Wrench },
   { to: '/profile',  label: 'Profile',   icon: User },
 ]
