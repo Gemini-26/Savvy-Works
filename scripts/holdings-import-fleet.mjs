@@ -1,30 +1,54 @@
-// One-off import of the Savvy Holdings trailer spreadsheet
+// Import of the Savvy Holdings trailer spreadsheet
 // ("SAVVY FLEET QUALITY CHECKLIST AND REGISTER 2025.xlsx") into the
 // holdings_* tables (migration 20261207100000_holdings_fleet.sql).
 //
-//   node scripts/holdings-import-fleet.mjs <file.xlsx> <company_id> > import.sql
+//   node scripts/holdings-import-fleet.mjs <file.xlsx> <company_id> [--replace] > import.sql
 //   npx supabase db query --linked -f import.sql
 //
-// Writes SQL only; it never talks to the database itself. The SQL refuses to
-// run if the company already has trailers, so it can't import twice.
+// Writes SQL only; it never talks to the database itself. Without --replace
+// the SQL refuses to run if the company already has trailers, so it can't
+// import twice. With --replace it first DELETES the company's trailers,
+// their checks and move history, and its trailer clients, then imports the
+// sheet as the new starting point (refused once checks or moves have been
+// recorded in the app, so real work is never wiped by accident).
 //
 // What it does:
 //   - "CLIENT INSURANCE" sheet -> holdings_clients (name, insured)
 //   - "SHEET" register         -> holdings_trailers, one per row with a name
 //   - each row's checklist     -> one imported holdings_trailer_inspections
 //                                 row (the sheet only kept the latest check)
-//   - a trailer is linked to a client only when exactly one client matches
-//     its name; the rest stay unlinked for the manager to sort out.
+//   - each trailer is linked to a client with the app's own rule
+//     (clientForLabel in src/modules/holdings/fleet.js: the name without its
+//     number; after a "/" or "\" the last part). Names no client fits become
+//     new clients (insured = No). A few judgement calls are in CLIENT_FIXES.
 // Prints a summary to stderr.
 
 import fs from 'node:fs'
 import { unzipSync, strFromU8 } from 'fflate'
+import { clientForLabel, clientNameFromLabel } from '../src/modules/holdings/fleet.js'
 
-const [file, companyId] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const replace = args.includes('--replace')
+const [file, companyId] = args.filter(a => !a.startsWith('--'))
 if (!file || !/^[0-9a-f-]{36}$/i.test(companyId || '')) {
-  console.error('Usage: node scripts/holdings-import-fleet.mjs <file.xlsx> <company_id>')
+  console.error('Usage: node scripts/holdings-import-fleet.mjs <file.xlsx> <company_id> [--replace]')
   process.exit(1)
 }
+
+// Client judgement calls, keyed by the client part of the trailer name
+// (clientNameFromLabel). Typos and names that fit more than one client.
+const CLIENT_FIXES = {
+  'WOODLANDS': 'CENTRAL DEV MAIN - WOODLANDS',   // decided 2026-12-07
+  'SUPERSPAR': 'SUPERSPAR BEL AIR',              // the one on Malibongwe & Bellairs
+  'BED CENTRE': 'THE BED CENTRE',
+  'SPUR HAWH LAKE': 'SPUR HAWK LAKE',
+  'MATTERESS OUTLET': 'MATTRESS OUTLET',
+  'SPECSAVER': 'SPECSAVERS',
+}
+// Names on the sheet that are not a client: the trailer is standing empty.
+const VACANT_NAMES = new Set(['VACANT', 'OFF RD'])
+// Names kept on the trailer but not made into a client (STOLLEN = stolen?).
+const NO_CLIENT = new Set(['STOLLEN'])
 
 // ── Read the workbook ───────────────────────────────────────
 const zip = unzipSync(new Uint8Array(fs.readFileSync(file)))
@@ -94,53 +118,73 @@ const clients = sheetRows('CLIENT INSURANCE')
   .filter(({ cells }) => cells.A && cells.A !== 'CLIENT')
   .map(({ cells }) => ({ name: cells.A, insured: (cells.C || '').toUpperCase() === 'YES' }))
 
-// A trailer name like "CLIENT 1" or "SITE 2 - CLIENT" is
-// matched to a client when exactly one client name contains all of the
-// trailer name's words (numbers and filler words ignored), or the other way round.
-const FILLER = new Set(['THE', 'AND', 'OF', 'CNR', 'MAIN'])
-const words = s => norm(s).split(' ').filter(w => w && !/^\d+$/.test(w) && !FILLER.has(w))
-function matchClient(label) {
-  const lw = words(label)
-  if (!lw.length) return null
-  const hits = clients.filter(c => {
-    const cw = words(c.name)
-    return lw.every(w => cw.includes(w)) || (cw.length && cw.every(w => lw.includes(w)))
-  })
-  return hits.length === 1 ? hits[0] : null
+const clientList = clients.map(c => ({ name: c.name, is_active: true }))
+const newClients = []
+const unsure = []
+// The client name for a trailer name, adding a new client when none fits.
+function linkClient(label) {
+  const want = clientNameFromLabel(label)
+  if (!want || NO_CLIENT.has(want)) return null
+  // A judgement call names its client outright.
+  if (CLIENT_FIXES[want]) return addClient(CLIENT_FIXES[want])
+  const found = clientForLabel(want, clientList)
+  if (found.kind === 'existing') return found.client.name
+  if (found.kind === 'unsure') unsure.push(`${label} -> ${want} (could be ${found.options.map(o => o.name).join(' / ')})`)
+  // No client yet, or more than one could fit: the name is its own client.
+  return addClient(found.name || want)
+}
+function addClient(name) {
+  if (!clientList.some(c => c.name === name)) {
+    clientList.push({ name, is_active: true })
+    newClients.push(name)
+  }
+  return name
 }
 
 // ── Trailers ────────────────────────────────────────────────
 const out = []
-const summary = { clients: clients.length, trailers: 0, linked: 0, vacant: 0, impound: 0, inspections: 0, badDates: [], unlinked: [] }
+const summary = { clients: clients.length, trailers: 0, linked: 0, vacant: 0, impound: 0, inspections: 0, badDates: [], newClients, unsure }
+const today = new Date().toISOString().slice(0, 10)
 
 out.push('-- Generated by scripts/holdings-import-fleet.mjs')
 out.push('begin;')
-out.push(`do $$ begin
+if (replace) {
+  out.push(`do $$ begin
+  if exists (select 1 from holdings_trailer_inspections where company_id = ${q(companyId)} and not imported)
+  or exists (select 1 from holdings_trailer_events where company_id = ${q(companyId)} and done_by is not null) then
+    raise exception 'Checks or moves were recorded in the app: replace refused.';
+  end if;
+end $$;`)
+  out.push(`delete from holdings_trailers where company_id = ${q(companyId)};`) // checks + history cascade
+  out.push(`delete from holdings_clients where company_id = ${q(companyId)};`)
+} else {
+  out.push(`do $$ begin
   if exists (select 1 from holdings_trailers where company_id = ${q(companyId)}) then
     raise exception 'This company already has trailers: import skipped.';
   end if;
 end $$;`)
+}
 
 for (const c of clients) {
   out.push(`insert into holdings_clients (company_id, name, insured) values (${q(companyId)}, ${q(c.name)}, ${c.insured});`)
 }
+const clientInsertAt = out.length
 
 for (const { r, cells } of sheetRows('SHEET')) {
-  if (r < 3 || !cells.B) continue
+  if (!cells.B || norm(cells.B) === 'TRAILER CLIENT') continue // header row
   summary.trailers++
   const rawLabel = cells.B
-  const vacant = norm(rawLabel) === 'VACANT'
+  const vacant = VACANT_NAMES.has(norm(rawLabel))
   const impound = /IMPOUND/i.test(cells.C || '')
   const status = vacant ? 'vacant' : impound ? 'impound' : 'deployed'
   if (vacant) summary.vacant++
   if (impound) summary.impound++
   const label = vacant ? null : rawLabel
-  const client = label ? matchClient(label) : null
-  if (client) summary.linked++
-  else if (label) summary.unlinked.push(label)
+  const clientName = label ? linkClient(label) : null
+  if (clientName) summary.linked++
 
-  const clientSql = client
-    ? `(select id from holdings_clients where company_id = ${q(companyId)} and name = ${q(client.name)} limit 1)`
+  const clientSql = clientName
+    ? `(select id from holdings_clients where company_id = ${q(companyId)} and name = ${q(clientName)} limit 1)`
     : 'null'
 
   out.push(`with t as (
@@ -157,10 +201,14 @@ for (const { r, cells } of sheetRows('SHEET')) {
 
   if (hasCheck) {
     summary.inspections++
-    const date = parseDate(cells.AE)
+    let date = parseDate(cells.AE)
     let comment = cells.AF || null
     if (cells.AE && !date) {
       summary.badDates.push(`${rawLabel}: "${cells.AE}"`)
+      comment = [comment, `(Date in spreadsheet: ${cells.AE})`].filter(Boolean).join(' ')
+    } else if (date && date > today) {
+      summary.badDates.push(`${rawLabel}: "${cells.AE}" (in the future, left blank)`)
+      date = null
       comment = [comment, `(Date in spreadsheet: ${cells.AE})`].filter(Boolean).join(' ')
     } else if (date && date < '2025-01-01') {
       summary.badDates.push(`${rawLabel}: "${cells.AE}" (kept as ${date})`)
@@ -171,6 +219,10 @@ select ${q(companyId)}, t.id, ${q(date)}, ${q(JSON.stringify(present))}::jsonb, 
     out.push('select 1 from t;')
   }
 }
+
+// Clients that only exist because a trailer carries their name.
+out.splice(clientInsertAt, 0, ...newClients.map(name =>
+  `insert into holdings_clients (company_id, name, insured, notes) values (${q(companyId)}, ${q(name)}, false, 'Added from the trailer names');`))
 
 out.push('commit;')
 out.push(`select (select count(*) from holdings_clients where company_id = ${q(companyId)}) as clients,
