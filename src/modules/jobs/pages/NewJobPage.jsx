@@ -14,6 +14,9 @@ import SiteLocationPicker from '../components/SiteLocationPicker'
 import SiteAddressInput from '../components/SiteAddressInput'
 import { getSettings } from '../../settings/settingsStore'
 import { jobTypes } from '../../../shared/constants/settingsLists'
+import { useProfiles } from '../../../shared/hooks/useProfiles'
+import Avatar from '../../../shared/components/Avatar'
+import { createAppointment } from '../../planner/services/appointmentService'
 
 const PRIORITIES = ['Low', 'Medium', 'High', 'Urgent']
 const STATUSES    = ['Active', 'Inactive']
@@ -43,6 +46,14 @@ function localDateTimeToISO(value) {
   const [y, m, d]  = datePart.split('-').map(Number)
   const [hh, mm]   = timePart.split(':').map(Number)
   return new Date(y, m - 1, d, hh, mm).toISOString()
+}
+
+function pad(n) { return String(n).padStart(2, '0') }
+
+// "HH:mm" an hour after the given one, kept on the same day.
+function hourLater(time) {
+  const [hh, mm] = time.split(':').map(Number)
+  return `${pad(Math.min(hh + 1, 23))}:${pad(hh >= 23 ? 59 : mm)}`
 }
 
 function Field({ label, required, children, span }) {
@@ -142,6 +153,41 @@ export default function NewJobPage() {
 
   const startDate = today()
 
+  // Appoint technicians straight from this form: ticking anyone books a visit
+  // (an appointment) for them as soon as the job is saved, the same as the
+  // job page's "New Appointment" would afterwards.
+  const { profiles } = useProfiles()
+  const technicians = profiles.filter(p => (p.division || 'plumbing') === 'plumbing')
+  const [appt, setAppt] = useState({
+    technician_ids: [],
+    date:           startDate,
+    start_time:     '08:00',
+    end_time:       '09:00',
+    notes:          '',
+  })
+  // Once the visit's own date/time is changed by hand, "Scheduled For" stops
+  // steering it.
+  const [apptTimeTouched, setApptTimeTouched] = useState(false)
+
+  function setApptField(field, value) {
+    if (field === 'date' || field === 'start_time' || field === 'end_time') setApptTimeTouched(true)
+    setAppt(prev => {
+      const next = { ...prev, [field]: value }
+      // Moving the start past the end drags the end along, an hour later.
+      if (field === 'start_time' && value && next.end_time <= value) next.end_time = hourLater(value)
+      return next
+    })
+  }
+
+  function toggleTech(id) {
+    setAppt(prev => ({
+      ...prev,
+      technician_ids: prev.technician_ids.includes(id)
+        ? prev.technician_ids.filter(t => t !== id)
+        : [...prev.technician_ids, id],
+    }))
+  }
+
   const [form, setForm] = useState({
     job_ref:          generateJobRef(),
     status:           'New',
@@ -177,6 +223,14 @@ export default function NewJobPage() {
   function set(field, value) {
     setForm(prev => ({ ...prev, [field]: value }))
   }
+
+  // The visit follows the job's "Scheduled For" until it's edited by hand.
+  useEffect(() => {
+    if (apptTimeTouched || !form.scheduled_for) return
+    const [date, time] = form.scheduled_for.split('T')
+    if (!date || !time) return
+    setAppt(prev => ({ ...prev, date, start_time: time.slice(0, 5), end_time: hourLater(time.slice(0, 5)) }))
+  }, [form.scheduled_for, apptTimeTouched])
 
   // Mirror customer fields into site fields whenever syncSite is on
   useEffect(() => {
@@ -329,8 +383,25 @@ export default function NewJobPage() {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    setSaving(true)
     setError(null)
+
+    const appointing = appt.technician_ids.length > 0
+    let visitStart = null
+    let visitEnd   = null
+    if (appointing) {
+      if (!appt.date || !appt.start_time || !appt.end_time) {
+        setError('Pick the visit date, start time and end time for the technician appointment.')
+        return
+      }
+      visitStart = localDateTimeToISO(`${appt.date}T${appt.start_time}`)
+      visitEnd   = localDateTimeToISO(`${appt.date}T${appt.end_time}`)
+      if (new Date(visitEnd) <= new Date(visitStart)) {
+        setError('The appointment end time must be after its start time.')
+        return
+      }
+    }
+
+    setSaving(true)
     try {
       // customer_company/address/city/county/postcode/country only exist on
       // the customers table — the jobs table only has site_* columns.
@@ -342,7 +413,8 @@ export default function NewJobPage() {
         customer_id:   form.customer_id || null,
         quote_id:      null,
         assigned_to:   null,
-        scheduled_for: localDateTimeToISO(form.scheduled_for),
+        // A job booked straight onto a visit is scheduled for that visit.
+        scheduled_for: localDateTimeToISO(form.scheduled_for) || visitStart,
         contact_telephone: normalizePhone(form.contact_telephone) || null,
         contact_mobile:    normalizePhone(form.contact_mobile)    || null,
         site_telephone:    normalizePhone(form.site_telephone)    || null,
@@ -354,20 +426,37 @@ export default function NewJobPage() {
       // The job is saved by now, so an email problem must not look like a failed
       // save (and must not leave Save clickable — that would create a duplicate).
       // Carry the outcome to the list instead, where it's shown as a notice.
-      let notice = null
+      const notes = []
+      let failed = false
+      if (appointing && created?.id) {
+        try {
+          await createAppointment({
+            job_id:          created.id,
+            scheduled_start: visitStart,
+            scheduled_end:   visitEnd,
+            status:          'not_dispatched',
+            notes:           appt.notes.trim(),
+          }, appt.technician_ids)
+          const names = technicians.filter(p => appt.technician_ids.includes(p.id)).map(p => p.full_name)
+          notes.push(`Appointed ${names.join(', ')}.`)
+        } catch (apptErr) {
+          failed = true
+          notes.push(`The technician appointment was not booked: ${apptErr.message || 'unknown error'}. Open the job and add it from Appointments.`)
+        }
+      }
+
       if (form.alert_by_email && created?.id) {
         try {
           const result = await emailCustomerJobBooked(created.id)
-          if (result?.sent_to) {
-            notice = { kind: 'success', text: `Job saved. ${result.sent_to} has been emailed.` }
-          }
+          if (result?.sent_to) notes.push(`${result.sent_to} has been emailed.`)
         } catch (mailErr) {
-          notice = {
-            kind: 'warning',
-            text: `Job saved, but the customer was not emailed: ${mailErr.message || 'unknown error'}`,
-          }
+          failed = true
+          notes.push(`The customer was not emailed: ${mailErr.message || 'unknown error'}`)
         }
       }
+      const notice = notes.length
+        ? { kind: failed ? 'warning' : 'success', text: `Job saved. ${notes.join(' ')}` }
+        : null
       navigate('/jobs/active', { state: notice ? { notice } : undefined })
     } catch (err) {
       setError(err.message || 'Failed to save job')
@@ -728,6 +817,58 @@ export default function NewJobPage() {
                 <input type="datetime-local" value={form.scheduled_for}
                   onChange={e => set('scheduled_for', e.target.value)} className={inputCls} />
               </Field>
+
+              <div className="col-span-2 border border-blue-100 bg-blue-50/40 rounded-lg p-3 space-y-3">
+                <div>
+                  <div className="text-xs font-bold text-blue-600 uppercase tracking-wider">Appoint Technician</div>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    Optional — tick who goes out and they get the visit as soon as the job is saved.
+                  </p>
+                </div>
+
+                {technicians.length === 0 ? (
+                  <p className="text-sm text-gray-400 italic">No active users found.</p>
+                ) : (
+                  <div className="border border-gray-200 bg-white rounded-lg divide-y divide-gray-100 max-h-44 overflow-y-auto">
+                    {technicians.map(p => (
+                      <label key={p.id} className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 cursor-pointer">
+                        <input type="checkbox"
+                          checked={appt.technician_ids.includes(p.id)}
+                          onChange={() => toggleTech(p.id)}
+                          className="w-4 h-4 rounded border-gray-300 text-blue-600" />
+                        <Avatar name={p.full_name} color={p.color || '#3B82F6'} url={p.avatar_url} size={24} />
+                        <div>
+                          <div className="text-sm font-medium text-gray-800">{p.full_name}</div>
+                          <div className="text-xs text-gray-400 capitalize">{p.role}</div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {appt.technician_ids.length > 0 && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Visit Date" required span>
+                      <input required type="date" value={appt.date}
+                        onChange={e => setApptField('date', e.target.value)} className={inputCls} />
+                    </Field>
+                    <Field label="Start Time" required>
+                      <input required type="time" value={appt.start_time}
+                        onChange={e => setApptField('start_time', e.target.value)} className={inputCls} />
+                    </Field>
+                    <Field label="End Time" required>
+                      <input required type="time" value={appt.end_time}
+                        onChange={e => setApptField('end_time', e.target.value)} className={inputCls} />
+                    </Field>
+                    <Field label="Appointment Notes" span>
+                      <textarea rows={2} value={appt.notes}
+                        onChange={e => setApptField('notes', e.target.value)}
+                        placeholder="Optional notes for the technician…"
+                        className={inputCls + ' resize-none'} />
+                    </Field>
+                  </div>
+                )}
+              </div>
 
               <Field label="Title / Summary" span>
                 <input value={form.title} onChange={e => set('title', e.target.value)}
