@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AppRoutes from './routes/AppRoutes'
+import UpdateBanner from './shared/components/UpdateBanner'
 import { getCurrentSession, onSessionChange } from './services/authService'
 
 export default function App() {
@@ -21,5 +22,10 @@ export default function App() {
     )
   }
 
-  return <AppRoutes session={session} />
+  return (
+    <>
+      <AppRoutes session={session} />
+      <UpdateBanner />
+    </>
+  )
 }
