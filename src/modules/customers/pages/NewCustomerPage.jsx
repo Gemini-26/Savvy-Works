@@ -7,6 +7,7 @@ import { CURRENCIES, DEFAULT_CURRENCY } from '../../../shared/constants/currenci
 import { COUNTRIES, DEFAULT_COUNTRY } from '../../../shared/constants/countries'
 import { GAUTENG_REGIONS, SA_PROVINCES } from '../../../shared/constants/regions'
 import { normalizePhone } from '../../../shared/utils/phone'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 const STATUSES       = ['Active', 'Inactive']
 const DISCOUNT_TYPES = ['Percentage', 'Fixed Amount']
@@ -297,10 +298,9 @@ export default function NewCustomerPage() {
               </Field>
 
               <Field label="Email">
-                <input
-                  type="email"
+                <EmailsInput
                   value={form.email}
-                  onChange={e => set('email', e.target.value)}
+                  onChange={v => set('email', v)}
                   className={inputCls}
                 />
               </Field>

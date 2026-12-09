@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { saveClient } from '../services/fleetService'
 import { Sheet, Field, inputCls, PrimaryButton, ErrorNote } from './ui'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 // Managers: add or edit a client (name, insurance, contact details).
 export default function ClientSheet({ client, onClose, onSaved }) {
@@ -51,7 +52,7 @@ export default function ClientSheet({ client, onClose, onSaved }) {
         <Field label="Contact person"><input value={form.contact_name} onChange={e => set('contact_name', e.target.value)} className={inputCls} /></Field>
         <Field label="Phone"><input type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} className={inputCls} /></Field>
       </div>
-      <Field label="Email"><input type="email" value={form.email} onChange={e => set('email', e.target.value)} className={inputCls} /></Field>
+      <Field label="Email"><EmailsInput value={form.email} onChange={v => set('email', v)} className={inputCls} /></Field>
       <Field label="Notes"><textarea rows={2} value={form.notes} onChange={e => set('notes', e.target.value)} className={inputCls} /></Field>
       {client?.id && (
         <label className="flex items-center gap-2 text-sm text-gray-700">

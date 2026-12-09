@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
+import { splitEmails } from '../_shared/emails.ts'
 import { buildInvoiceEmail, loadInvoiceEmailCompany } from '../_shared/invoiceEmail.ts'
 
 const corsHeaders = {
@@ -77,7 +78,8 @@ Deno.serve(async (req) => {
       })
     }
 
-    const recipientEmail = invoice.customers?.email
+    // May hold several addresses separated by commas — everyone listed gets it.
+    const recipientEmail = splitEmails(invoice.customers?.email).join(', ')
     if (!recipientEmail) {
       return new Response(JSON.stringify({ error: 'This customer has no email address on file.' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },

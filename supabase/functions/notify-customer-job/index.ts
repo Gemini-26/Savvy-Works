@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
+import { splitEmails } from '../_shared/emails.ts'
 import { loadCompanyBrand } from '../_shared/emailLayout.ts'
 import { buildJobBookedEmail } from '../_shared/jobEmails.ts'
 
@@ -91,7 +92,8 @@ Deno.serve(async (req) => {
       return json({ ok: true, skipped: true, reason: 'Alert Customer is not ticked on this job' })
     }
 
-    const recipientEmail = (job.contact_email || job.customers?.email || '').trim()
+    // May hold several addresses separated by commas — everyone listed gets it.
+    const recipientEmail = splitEmails(job.contact_email || job.customers?.email).join(', ')
     if (!recipientEmail) {
       return json({ error: 'This job has no customer email address, so nobody could be alerted.' }, 400)
     }

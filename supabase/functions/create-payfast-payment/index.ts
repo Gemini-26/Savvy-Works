@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import md5 from 'https://esm.sh/js-md5@0.8.3'
+import { firstEmail } from '../_shared/emails.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -301,7 +302,8 @@ Deno.serve(async (req) => {
       cancel_url: `${appUrl}/finance/invoices/${invoice_id}?payment=cancelled`,
       notify_url: itnUrl,
       name_first: invoice.customers?.customer_name || 'Customer',
-      email_address: invoice.customers?.email || undefined,
+      // PayFast takes one address; a customer may have several (comma-separated).
+      email_address: firstEmail(invoice.customers?.email) || undefined,
       m_payment_id: mPaymentId,
       amount,
       item_name: invoice.title || invoice.invoice_ref || `Invoice ${invoice_id}`,

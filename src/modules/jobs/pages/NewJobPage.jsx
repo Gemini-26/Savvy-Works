@@ -17,6 +17,7 @@ import { jobTypes } from '../../../shared/constants/settingsLists'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
 import Avatar from '../../../shared/components/Avatar'
 import { createAppointment } from '../../planner/services/appointmentService'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 const PRIORITIES = ['Low', 'Medium', 'High', 'Urgent']
 const STATUSES    = ['Active', 'Inactive']
@@ -562,8 +563,8 @@ export default function NewJobPage() {
               </Field>
 
               <Field label="Email" span>
-                <input type="email" value={form.contact_email}
-                  onChange={e => set('contact_email', e.target.value)} className={inputCls} />
+                <EmailsInput value={form.contact_email}
+                  onChange={v => set('contact_email', v)} className={inputCls} />
               </Field>
 
               <Field label="Telephone" span>
@@ -664,9 +665,9 @@ export default function NewJobPage() {
               </Field>
 
               <Field label="Email" span>
-                <input type="email" value={form.site_contact_email}
-                  onChange={e => set('site_contact_email', e.target.value)}
-                  placeholder="Site Email" readOnly={syncSite}
+                <EmailsInput value={form.site_contact_email}
+                  onChange={v => set('site_contact_email', v)}
+                  placeholder="Site Email(s), separated by a comma" readOnly={syncSite}
                   className={syncSite ? readonlyCls : inputCls} />
               </Field>
 
@@ -961,9 +962,9 @@ export default function NewJobPage() {
 
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Email</label>
-                <input type="email" value={newCustomer.email}
-                  onChange={e => setNC('email', e.target.value)}
-                  placeholder="Email address" className={inputCls} />
+                <EmailsInput value={newCustomer.email}
+                  onChange={v => setNC('email', v)}
+                  placeholder="Email address(es), separated by a comma" className={inputCls} />
               </div>
 
               <div>

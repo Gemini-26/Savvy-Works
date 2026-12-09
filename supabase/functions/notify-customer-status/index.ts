@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { emailConfigured, sendEmail } from '../_shared/sendEmail.ts'
+import { splitEmails } from '../_shared/emails.ts'
 import { loadCompanyBrand } from '../_shared/emailLayout.ts'
 import { buildOnRouteEmail } from '../_shared/jobEmails.ts'
 
@@ -101,7 +102,8 @@ Deno.serve(async (req) => {
       })
     }
 
-    const recipientEmail = (appt.jobs?.contact_email || appt.jobs?.customers?.email || '').trim()
+    // May hold several addresses separated by commas — everyone listed gets it.
+    const recipientEmail = splitEmails(appt.jobs?.contact_email || appt.jobs?.customers?.email).join(', ')
     if (!recipientEmail) {
       // No email on file for this customer — nothing we can do, but not a hard failure.
       return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'no customer email on file' }), {

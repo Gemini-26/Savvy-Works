@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { fetchLead, updateLead, deleteLead, convertLeadToQuote, fetchQuoteForLead } from '../services/leadService'
 import { useCustomers } from '../../../shared/hooks/useCustomers'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 const SOURCES  = ['None', 'Phone', 'Email', 'Website', 'Referral', 'Walk-in', 'Social Media', 'Other']
 const STATUSES = ['contact_later', 'new', 'actioned', 'rejected', 'converted']
@@ -235,7 +236,7 @@ export default function LeadDetailPage() {
               <Field label="Email">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.email || '—'}</p>
-                  : <input type="email" value={form.email || ''} onChange={e => set('email', e.target.value)} className={inputCls} />
+                  : <EmailsInput value={form.email || ''} onChange={v => set('email', v)} className={inputCls} />
                 }
               </Field>
 

@@ -6,6 +6,7 @@ import { CURRENCIES } from '../../../shared/constants/currencies'
 import { COUNTRIES } from '../../../shared/constants/countries'
 import { GAUTENG_REGIONS, SA_PROVINCES } from '../../../shared/constants/regions'
 import { normalizePhone } from '../../../shared/utils/phone'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 const CUSTOMER_TYPES = ['General Customer', 'Insurance', 'Maintenance', 'Private']
 const STATUSES       = ['Active', 'Inactive']
@@ -340,7 +341,7 @@ export default function CustomerDetailPage() {
               <Field label="Email">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.email || '—'}</p>
-                  : <input type="email" value={form.email} onChange={e => set('email', e.target.value)} className={inputCls} />
+                  : <EmailsInput value={form.email} onChange={v => set('email', v)} className={inputCls} />
                 }
               </Field>
 

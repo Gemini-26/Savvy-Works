@@ -30,6 +30,7 @@ import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import { useEditRule } from '../../settings/editRules'
 import EditLockedNote from '../../settings/components/EditLockedNote'
 import { jobTypes } from '../../../shared/constants/settingsLists'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 // On-site duration for one clock-in window - "in progress" until clocked out.
 function onSiteDuration(start, end) {
@@ -1003,7 +1004,7 @@ export default function JobDetailPage() {
               <Field label="Contact Email">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.contact_email || '—'}</p>
-                  : <input type="email" value={form.contact_email} onChange={e => set('contact_email', e.target.value)} className={inputCls} />
+                  : <EmailsInput value={form.contact_email} onChange={v => set('contact_email', v)} className={inputCls} />
                 }
               </Field>
 
@@ -1043,7 +1044,7 @@ export default function JobDetailPage() {
               <Field label="Site Email">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.site_contact_email || '—'}</p>
-                  : <input type="email" value={form.site_contact_email} onChange={e => set('site_contact_email', e.target.value)} className={inputCls} />
+                  : <EmailsInput value={form.site_contact_email} onChange={v => set('site_contact_email', v)} className={inputCls} />
                 }
               </Field>
 

@@ -4,6 +4,7 @@ import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
 import { createLead } from '../services/leadService'
 import { useCustomers } from '../../../shared/hooks/useCustomers'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 const SOURCES = ['None', 'Phone', 'Email', 'Website', 'Referral', 'Walk-in', 'Social Media', 'Other']
 const STATUSES = ['Contact Later', 'New', 'Actioned', 'Rejected', 'Converted']
@@ -203,12 +204,11 @@ export default function NewLeadPage() {
               <label className="block text-xs font-medium text-gray-500 mb-1">
                 Email Address <span className="text-red-500">*</span>
               </label>
-              <input
+              <EmailsInput
                 required
-                type="email"
                 value={form.email}
-                onChange={e => set('email', e.target.value)}
-                placeholder="Email Address"
+                onChange={v => set('email', v)}
+                placeholder="Email address(es), separated by a comma"
                 className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>

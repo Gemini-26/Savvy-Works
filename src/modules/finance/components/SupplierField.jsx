@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSuppliers } from '../../../shared/hooks/useSuppliers'
 import { createSupplier } from '../services/supplierService'
+import EmailsInput from '../../../shared/components/EmailsInput'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 const labelCls = 'block text-xs font-medium text-gray-500 mb-1'
@@ -55,7 +56,7 @@ export default function SupplierField({ supplierId, onChange }) {
           <input placeholder="Telephone" value={draft.phone} onChange={e => setDraftField('phone', e.target.value)} className={inputCls} />
           <input placeholder="Mobile" value={draft.mobile} onChange={e => setDraftField('mobile', e.target.value)} className={inputCls} />
         </div>
-        <input placeholder="Email" type="email" value={draft.email} onChange={e => setDraftField('email', e.target.value)} className={inputCls} />
+        <EmailsInput placeholder="Email (separate several with a comma)" value={draft.email} onChange={v => setDraftField('email', v)} className={inputCls} />
         <input placeholder="Address" value={draft.address} onChange={e => setDraftField('address', e.target.value)} className={inputCls} />
         <div className="grid grid-cols-3 gap-2">
           <input placeholder="City" value={draft.city} onChange={e => setDraftField('city', e.target.value)} className={inputCls} />

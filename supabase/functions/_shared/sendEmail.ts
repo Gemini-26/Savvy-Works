@@ -17,6 +17,7 @@
 //      the sending domain is verified in Resend.
 
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts'
+import { splitEmails } from './emails.ts'
 
 export interface EmailAttachment {
   filename: string
@@ -27,7 +28,8 @@ export interface EmailAttachment {
 export interface OutgoingEmail {
   /** Display name, e.g. the company name. Microsoft may show the mailbox's own name instead. */
   fromName: string
-  to: string
+  /** One address, several separated by commas, or a list — every valid one gets the email. */
+  to: string | string[]
   subject: string
   html: string
   attachments?: EmailAttachment[]
@@ -61,15 +63,23 @@ export function emailConfigured() {
   return useMicrosoft || useGmail || Boolean(resendApiKey)
 }
 
+// The email after its recipients have been split into a clean list.
+type Prepared = Omit<OutgoingEmail, 'to'> & { to: string[] }
+
 export function sendEmail(email: OutgoingEmail): Promise<SendResult> {
-  if (useMicrosoft) return sendViaMicrosoft(email)
-  if (useGmail) return sendViaGmail(email)
-  return sendViaResend(email)
+  const to = splitEmails(email.to)
+  if (!to.length) {
+    return Promise.resolve({ ok: false, status: 400, error: `“${String(email.to)}” isn’t a valid email address.` })
+  }
+  const prepared: Prepared = { ...email, to }
+  if (useMicrosoft) return sendViaMicrosoft(prepared)
+  if (useGmail) return sendViaGmail(prepared)
+  return sendViaResend(prepared)
 }
 
 // ── Gmail (SMTP, port 465) ──────────────────────────────────────────────────
 
-async function sendViaGmail(email: OutgoingEmail): Promise<SendResult> {
+async function sendViaGmail(email: Prepared): Promise<SendResult> {
   const client = new SMTPClient({
     connection: {
       hostname: 'smtp.gmail.com',
@@ -143,14 +153,14 @@ async function getGraphToken(): Promise<{ token: string } | { error: string }> {
   return { token: body.access_token }
 }
 
-async function sendViaMicrosoft(email: OutgoingEmail): Promise<SendResult> {
+async function sendViaMicrosoft(email: Prepared): Promise<SendResult> {
   const auth = await getGraphToken()
   if ('error' in auth) return { ok: false, error: auth.error, status: 502 }
 
   const message: Record<string, unknown> = {
     subject: email.subject,
     body: { contentType: 'HTML', content: email.html },
-    toRecipients: [{ emailAddress: { address: email.to } }],
+    toRecipients: email.to.map((address) => ({ emailAddress: { address } })),
     from: { emailAddress: { address: msSenderEmail, name: email.fromName } },
   }
   if (explicitReplyTo) {
@@ -190,14 +200,14 @@ async function sendViaMicrosoft(email: OutgoingEmail): Promise<SendResult> {
 
 // ── Resend ──────────────────────────────────────────────────────────────────
 
-async function sendViaResend(email: OutgoingEmail): Promise<SendResult> {
+async function sendViaResend(email: Prepared): Promise<SendResult> {
   const resp = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from: `${email.fromName} <${resendFrom}>`,
       reply_to: resendReplyTo,
-      to: [email.to],
+      to: email.to,
       subject: email.subject,
       html: email.html,
       ...(email.attachments?.length
