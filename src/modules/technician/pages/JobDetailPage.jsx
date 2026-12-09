@@ -16,7 +16,9 @@ import PhotoPicker from '../../../shared/components/PhotoPicker'
 import { formatDateLong, formatTime, toDateStr } from '../../../shared/utils/formatDate'
 import { dayKeyFor, pictureDayKeys, pictureDayLabel } from '../../../shared/utils/photoDays'
 import { formatHoursDuration } from '../../../shared/utils/shiftSummary'
-import { technicianGeoNotice } from '../../../shared/utils/geoCheck'
+import { technicianGeoNotice, clockInFenceCheck, isClockInBlocked, parseFenceError } from '../../../shared/utils/geoCheck'
+import { getCurrentFix } from '../../../shared/utils/geo'
+import FenceBlockDialog from '../components/FenceBlockDialog'
 import { isSitePinConfirmed } from '../../../shared/utils/siteLocation'
 import { isReturnVisit } from '../../../shared/utils/returnVisit'
 import SiteLocationCard from '../components/SiteLocationCard'
@@ -49,6 +51,10 @@ export default function JobDetailPage({ profile }) {
   const [photoError, setPhotoError] = useState(null)
   // Shown after a clock-in/out whose location check wasn't clean.
   const [geoNotice, setGeoNotice] = useState(null)
+  // Set while a clock-in is refused for being outside the job's geo-fence:
+  // { status, distance, fence } — shows the "not at the site" pop-up.
+  const [fenceBlock, setFenceBlock] = useState(null)
+  const [checkingFence, setCheckingFence] = useState(false)
   const docFileRef = useRef(null)
   // On-site clock-in/out: face or photo (General Settings › Clock-in Button);
   // a helper's face is always checked by face.
@@ -103,6 +109,25 @@ export default function JobDetailPage({ profile }) {
     })
   }
 
+  // Tapping Clock In checks the phone's location against the job's fence first,
+  // so someone away from the site is told straight away (every time they try)
+  // instead of after the team and selfie steps. The database checks again when
+  // the clock-in is saved.
+  async function handleClockInTap() {
+    setCheckingFence(true)
+    try {
+      const check = clockInFenceCheck(appt.jobs, await getCurrentFix())
+      if (isClockInBlocked(check)) {
+        setFenceBlock(check)
+        return
+      }
+      setFenceBlock(null)
+      setShowSelectTeam(true)
+    } finally {
+      setCheckingFence(false)
+    }
+  }
+
   async function handleClockInConfirm(selectedTeamMemberIds, teamFaces = []) {
     setBusy(true)
     let backedOut = false
@@ -113,7 +138,15 @@ export default function JobDetailPage({ profile }) {
         backedOut = true
         return
       }
-      const geo = await clockIn(appt.assignmentId)
+      let geo
+      try {
+        geo = await clockIn(appt.assignmentId)
+      } catch (err) {
+        const refused = parseFenceError(err)
+        if (refused) setFenceBlock(refused)
+        else setGeoNotice({ tone: 'amber', text: `Clock-in failed: ${err.message || 'unknown error'}. Check your signal and try again.` })
+        return
+      }
       setGeoNotice(technicianGeoNotice(geo, 'clocked in', isSitePinConfirmed(appt.jobs)))
       await setAssignmentTeamMembers(appt.assignmentId, selectedTeamMemberIds)
       recordProof('site_in', face, { assignmentId: appt.assignmentId })
@@ -364,8 +397,8 @@ export default function JobDetailPage({ profile }) {
         {isAccepted && !isCompleted && !isPendingConfirmation && (
           <div className="flex gap-3">
             {!appt.actual_start ? (
-              <button disabled={busy} onClick={() => setShowSelectTeam(true)} className="flex-1 bg-blue-600 text-white text-sm font-semibold py-2.5 rounded-lg disabled:opacity-50">
-                Clock In
+              <button disabled={busy || checkingFence} onClick={handleClockInTap} className="flex-1 bg-blue-600 text-white text-sm font-semibold py-2.5 rounded-lg disabled:opacity-50">
+                {checkingFence ? 'Checking location…' : 'Clock In'}
               </button>
             ) : (
               <button
@@ -682,6 +715,16 @@ export default function JobDetailPage({ profile }) {
       )}
 
       {proofDialog}
+
+      {fenceBlock && (
+        <FenceBlockDialog
+          check={fenceBlock}
+          job={appt.jobs}
+          busy={checkingFence}
+          onRetry={handleClockInTap}
+          onClose={() => setFenceBlock(null)}
+        />
+      )}
     </div>
   )
 }
