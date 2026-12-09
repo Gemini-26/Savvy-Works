@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { createQuote } from '../services/quoteService'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
 import { useItems } from '../hooks/useItems'
 import LineItemsEditor from '../components/LineItemsEditor'
@@ -22,7 +22,6 @@ const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:
 
 export default function NewQuotePage() {
   const navigate = useNavigate()
-  const { customers } = useCustomers()
   const { profiles } = useProfiles()
   const { items: catalogue } = useItems()
   const [saving, setSaving] = useState(false)
@@ -104,10 +103,7 @@ export default function NewQuotePage() {
                 <label className="block text-xs font-medium text-gray-500 mb-1">
                   Customer <span className="text-red-500">*</span>
                 </label>
-                <select required value={form.customer_id} onChange={e => set('customer_id', e.target.value)} className={inputCls}>
-                  <option value="">Select Customer</option>
-                  {customers.map(c => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-                </select>
+                <CustomerPicker required value={form.customer_id} onChange={id => set('customer_id', id)} className={inputCls} />
               </div>
 
               <div className="col-span-2">

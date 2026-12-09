@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
 import { createLead } from '../services/leadService'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import EmailsInput from '../../../shared/components/EmailsInput'
 
 const SOURCES = ['None', 'Phone', 'Email', 'Website', 'Referral', 'Walk-in', 'Social Media', 'Other']
@@ -17,7 +17,6 @@ function generateLeadRef() {
 
 export default function NewLeadPage() {
   const navigate = useNavigate()
-  const { customers } = useCustomers()
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState(null)
 
@@ -95,16 +94,12 @@ export default function NewLeadPage() {
 
             <div>
               <label className="block text-xs font-medium text-gray-500 mb-1">Existing Customer</label>
-              <select
+              <CustomerPicker
                 value={form.customer_id}
-                onChange={e => set('customer_id', e.target.value)}
+                onChange={id => set('customer_id', id)}
+                emptyLabel="— Not Linked —"
                 className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">— Not Linked —</option>
-                {customers.map(c => (
-                  <option key={c.id} value={c.id}>{c.customer_name}</option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>

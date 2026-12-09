@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import Avatar from '../../../shared/components/Avatar'
 import { fetchJob, updateJob, deleteJob, fetchJobPhotos, uploadJobPhotos, deleteJobPhoto, fetchJobDocuments, uploadJobDocument, deleteJobDocument, confirmJobComplete, fetchJobItems, updateJobItems } from '../services/jobService'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker, { CustomerName } from '../../../shared/components/CustomerPicker'
 import { fetchAppointmentsForJob, clockInAssignment, clockOutAssignment } from '../../planner/services/appointmentService'
 import { PENDING_RESPONSE_STATUSES, updateAppointmentStatus } from '../../technician/services/technicianService'
 import AppointmentModal from '../../planner/components/AppointmentModal'
@@ -122,7 +122,6 @@ export default function JobDetailPage() {
   const { id }   = useParams()
   const navigate = useNavigate()
 
-  const { customers } = useCustomers()
   const { profile: currentProfile, isAdmin } = useCurrentUser()
   const { items: catalogue, reload: reloadCatalogue } = useItems()
   const { profiles } = useProfiles()
@@ -985,12 +984,9 @@ export default function JobDetailPage() {
               <Field label="Customer" required>
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">
-                      {customers.find(c => c.id === form.customer_id)?.customer_name || '—'}
+                      <CustomerName id={form.customer_id} />
                     </p>
-                  : <select required value={form.customer_id} onChange={e => set('customer_id', e.target.value)} className={inputCls}>
-                      <option value="">Select Customer</option>
-                      {customers.map(c => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-                    </select>
+                  : <CustomerPicker required value={form.customer_id} onChange={id => set('customer_id', id)} className={inputCls} />
                 }
               </Field>
 

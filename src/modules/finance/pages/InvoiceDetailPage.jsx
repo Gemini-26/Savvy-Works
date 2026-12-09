@@ -8,7 +8,7 @@ import {
   markInvoiceSent, refreshDraftInvoiceFromJob,
 } from '../services/invoiceService'
 import { buildWhatsappLink } from '../../../shared/utils/whatsapp'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import { fetchJobTechnicianSummary } from '../../planner/services/appointmentService'
@@ -92,7 +92,6 @@ export default function InvoiceDetailPage() {
   const { id }   = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const { customers } = useCustomers()
   const { items: catalogue } = useItems()
 
   // Set by the job page's "Create Invoice" so the admin lands here knowing
@@ -579,10 +578,7 @@ export default function InvoiceDetailPage() {
             <Field label="Customer">
               {ro
                 ? <p className="py-1.5 text-sm text-gray-800">{form.customers?.customer_name || '—'}</p>
-                : <select value={form.customer_id || ''} onChange={e => set('customer_id', e.target.value)} className={inputCls}>
-                    <option value="">— None —</option>
-                    {customers.map(c => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-                  </select>
+                : <CustomerPicker value={form.customer_id || ''} onChange={id => set('customer_id', id)} emptyLabel="— None —" className={inputCls} />
               }
             </Field>
 

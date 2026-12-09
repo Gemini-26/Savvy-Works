@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { fetchCustomerSites, createCustomerSite } from '../services/customerSiteService'
 import { supabase } from '../../../lib/supabase'
 
@@ -14,7 +14,6 @@ const emptySiteDraft = { site_name: '', address_line_1: '', city: '', province: 
 // here); picking a customer loads their sites, with an inline "+ Add Site"
 // since no site-creation UI existed anywhere before this either.
 export default function SiteField({ customerId, siteId, expectedDeliveryDate, onCustomerChange, onSiteChange, onDateChange }) {
-  const { customers } = useCustomers()
   const [sites, setSites] = useState([])
   const [company, setCompany] = useState(null)
   const [creating, setCreating] = useState(false)
@@ -66,14 +65,12 @@ export default function SiteField({ customerId, siteId, expectedDeliveryDate, on
       <div>
         <label className={labelCls}>Customer</label>
         <div className="flex items-center gap-2">
-          <select
+          <CustomerPicker
             value={customerId || ''}
-            onChange={e => onCustomerChange(e.target.value || null)}
+            onChange={id => onCustomerChange(id || null)}
+            emptyLabel="— Deliver to our own premises —"
             className={inputCls}
-          >
-            <option value="">— Deliver to our own premises —</option>
-            {customers.map(c => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-          </select>
+          />
           <button type="button" onClick={() => window.open('/contacts/customers/new', '_blank')} title="New Customer"
             className="shrink-0 w-9 h-9 flex items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100">
             +

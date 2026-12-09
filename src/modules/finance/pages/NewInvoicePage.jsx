@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { createInvoice } from '../services/invoiceService'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import { getSettings } from '../../settings/settingsStore'
@@ -21,7 +21,6 @@ const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:
 
 export default function NewInvoicePage() {
   const navigate = useNavigate()
-  const { customers } = useCustomers()
   const { items: catalogue } = useItems()
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState(null)
@@ -99,10 +98,7 @@ export default function NewInvoicePage() {
                 <label className="block text-xs font-medium text-gray-500 mb-1">
                   Customer <span className="text-red-500">*</span>
                 </label>
-                <select required value={form.customer_id} onChange={e => set('customer_id', e.target.value)} className={inputCls}>
-                  <option value="">Select Customer</option>
-                  {customers.map(c => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-                </select>
+                <CustomerPicker required value={form.customer_id} onChange={id => set('customer_id', id)} className={inputCls} />
               </div>
 
               <div className="col-span-2">

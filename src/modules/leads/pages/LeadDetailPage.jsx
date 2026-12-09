@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { fetchLead, updateLead, deleteLead, convertLeadToQuote, fetchQuoteForLead } from '../services/leadService'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import EmailsInput from '../../../shared/components/EmailsInput'
 
 const SOURCES  = ['None', 'Phone', 'Email', 'Website', 'Referral', 'Walk-in', 'Social Media', 'Other']
@@ -39,7 +39,6 @@ function Field({ label, children }) {
 export default function LeadDetailPage() {
   const { id }   = useParams()
   const navigate = useNavigate()
-  const { customers } = useCustomers()
 
   const [editing,       setEditing]       = useState(false)
   const [loading,       setLoading]       = useState(true)
@@ -205,10 +204,7 @@ export default function LeadDetailPage() {
               <Field label="Existing Customer">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.customers?.customer_name || '—'}</p>
-                  : <select value={form.customer_id || ''} onChange={e => set('customer_id', e.target.value)} className={inputCls}>
-                      <option value="">— None (new prospect) —</option>
-                      {customers.map(c => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-                    </select>
+                  : <CustomerPicker value={form.customer_id || ''} onChange={id => set('customer_id', id)} emptyLabel="— None (new prospect) —" className={inputCls} />
                 }
               </Field>
 

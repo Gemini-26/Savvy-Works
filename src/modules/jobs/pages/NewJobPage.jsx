@@ -5,7 +5,7 @@ import { createJob, emailCustomerJobBooked } from '../services/jobService'
 import { supabase } from '../../../lib/supabase'
 import { CUSTOMER_TYPE_LABELS as BASE_CUSTOMER_TYPES } from '../../../shared/constants/customerTypes'
 import { normalizePhone } from '../../../shared/utils/phone'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { CURRENCIES, DEFAULT_CURRENCY } from '../../../shared/constants/currencies'
 import { COUNTRIES, DEFAULT_COUNTRY } from '../../../shared/constants/countries'
 import { GAUTENG_REGIONS, SA_PROVINCES } from '../../../shared/constants/regions'
@@ -128,7 +128,6 @@ const BLANK_SITE = {
 
 export default function NewJobPage() {
   const navigate = useNavigate()
-  const { customers, reload: reloadCustomers } = useCustomers()
   const [saving,    setSaving]    = useState(false)
   const [error,     setError]     = useState(null)
   const [contacts,  setContacts]  = useState([])
@@ -307,7 +306,6 @@ export default function NewJobPage() {
         }])
         .select('id')
       if (error) throw error
-      await reloadCustomers()
       // Selecting it runs the customer-load effect, which fills the company
       // and contact fields from what was just saved.
       if (created?.[0]) set('customer_id', created[0].id)
@@ -508,13 +506,8 @@ export default function NewJobPage() {
 
               <Field label="Customer" required span>
                 <div className="flex gap-2">
-                  <select required value={form.customer_id}
-                    onChange={e => set('customer_id', e.target.value)} className={inputCls + ' flex-1'}>
-                    <option value="">Select Customer</option>
-                    {customers.map(c => (
-                      <option key={c.id} value={c.id}>{c.customer_name}</option>
-                    ))}
-                  </select>
+                  <CustomerPicker required value={form.customer_id}
+                    onChange={id => set('customer_id', id)} className={inputCls} />
                   <button type="button" onClick={() => setShowAddCustomer(true)}
                     title="Add new customer"
                     className="flex-none w-9 h-9 flex items-center justify-center rounded border border-blue-400 bg-blue-50 text-blue-600 hover:bg-blue-100 text-lg font-bold transition-colors">

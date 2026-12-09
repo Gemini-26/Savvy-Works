@@ -5,7 +5,7 @@ import { useEditRule } from '../../settings/editRules'
 import EditLockedNote from '../../settings/components/EditLockedNote'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { fetchQuote, updateQuote, deleteQuote, convertQuoteToJob, canConvertQuote, confirmConvertQuote } from '../services/quoteService'
-import { useCustomers } from '../../../shared/hooks/useCustomers'
+import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
 import { useItems } from '../hooks/useItems'
 import LineItemsEditor from '../components/LineItemsEditor'
@@ -46,7 +46,6 @@ function Field({ label, children }) {
 export default function QuoteDetailPage() {
   const { id }   = useParams()
   const navigate = useNavigate()
-  const { customers } = useCustomers()
   const { profiles } = useProfiles()
   const { items: catalogue } = useItems()
 
@@ -278,10 +277,7 @@ export default function QuoteDetailPage() {
             <Field label="Customer">
               {ro
                 ? <p className="py-1.5 text-sm text-gray-800">{form.customers?.customer_name || '—'}</p>
-                : <select value={form.customer_id || ''} onChange={e => set('customer_id', e.target.value)} className={inputCls}>
-                    <option value="">— None —</option>
-                    {customers.map(c => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-                  </select>
+                : <CustomerPicker value={form.customer_id || ''} onChange={id => set('customer_id', id)} emptyLabel="— None —" className={inputCls} />
               }
             </Field>
 
