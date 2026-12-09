@@ -363,7 +363,7 @@ export default function UserDetailPage() {
 
       {isAdmin && <PersonKitCard profileId={id} name={form.full_name} />}
 
-      {isAdmin && <UserDayClockIns profileId={id} name={form.full_name?.trim()} canEdit={isAdmin} />}
+      {isAdmin && <UserDayClockIns profileId={id} formerTeamMemberId={formerTeamMemberId} name={form.full_name?.trim()} canEdit={isAdmin} />}
 
       {formerTeamMember && (
         <section className="mt-8">
@@ -378,9 +378,9 @@ export default function UserDetailPage() {
           </div>
           <p className="text-xs text-gray-500 mb-4 max-w-2xl">
             {form.full_name} was a team member{formerTeamMember.role_title ? ` (${formerTeamMember.role_title})` : ''} before becoming a user.
-            These are the clock-ins and on-site hours technicians logged for them then. Their clock-ins since then are under Day clock-ins above.
+            Below is that team member record: clock-ins a Team Leader taps for them still land here (they are also counted under Day clock-ins above), plus their on-site hours with technicians.
           </p>
-          <TeamMemberLogSections member={formerTeamMember} />
+          <TeamMemberLogSections member={formerTeamMember} showClockSummary={false} />
         </section>
       )}
 

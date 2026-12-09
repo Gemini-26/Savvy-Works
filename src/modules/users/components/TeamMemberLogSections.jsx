@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Clock, MapPin, Plus } from 'lucide-react'
 import OnSiteHoursSummary from '../../../shared/components/OnSiteHoursSummary'
+import ClockHoursSummary from '../../../shared/components/ClockHoursSummary'
 import OnSiteSessionsList from '../../../shared/components/OnSiteSessionsList'
 import { fetchTeamMemberOnSiteSessions } from '../services/teamMembersService'
 import ClockTimesModal from '../../../shared/components/ClockTimesModal'
@@ -23,7 +24,7 @@ function formatSpan(from, to) {
 // the floating clock button (their day), and the on-site sessions a technician
 // logged them onto, with the hours those add up to. Shown on the team member's
 // own page, and on their user page once they've been made a user.
-export default function TeamMemberLogSections({ member }) {
+export default function TeamMemberLogSections({ member, showClockSummary = true }) {
   const id = member.id
   const navigate = useNavigate()
   const { isAdmin } = useCurrentUser()
@@ -103,6 +104,18 @@ export default function TeamMemberLogSections({ member }) {
           </div>
         )}
       </div>
+
+      {showClockSummary && (
+        <div className="bg-white border border-gray-200 rounded-xl p-6 max-w-2xl mb-4 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
+            <Clock size={16} /> Clocked-in Hours
+          </div>
+          <ClockHoursSummary shifts={clockIns} />
+          <p className="text-[11px] text-gray-400">
+            Totals of the clock-ins above (clock in to clock out). Anyone still clocked in is added once they clock out.
+          </p>
+        </div>
+      )}
 
       <div className="bg-white border border-gray-200 rounded-xl p-6 max-w-2xl mb-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-bold text-gray-900">
