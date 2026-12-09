@@ -35,6 +35,7 @@ function StatusBadge({ status }) {
 }
 
 const TITLES = {
+  open:      'Open Quotes',
   draft:     'Draft Quotes',
   actioned:  'Actioned Quotes',
   accepted:  'Accepted Quotes',
@@ -101,7 +102,8 @@ export default function QuotesPage({ statusFilter }) {
   const filtering = !!debouncedSearch || filterKey !== '{}'
 
   const title    = TITLES[statusFilter] ?? 'All Quotes'
-  const subtitle = statusFilter ? `Quotes with status "${statusFilter}"` : 'All customer quotes'
+  const subtitle = statusFilter === 'open' ? 'Draft, sent, actioned or accepted — not yet converted or rejected'
+                 : statusFilter ? `Quotes with status "${statusFilter}"` : 'All customer quotes'
 
   async function handleConvert(e, quote) {
     e.stopPropagation()

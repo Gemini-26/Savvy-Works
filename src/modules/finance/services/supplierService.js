@@ -21,6 +21,24 @@ export async function fetchSuppliers(search = '', page = 0) {
   return { data, count, page, pageSize: pageSize() }
 }
 
+// The Active / Inactive Suppliers lists (and the Dashboard tile's count).
+export const supplierActiveScope = active => q => q.eq('active', active)
+
+export async function fetchSupplierList(active = true, search = '', page = 0) {
+  let query = supabase
+    .from('suppliers')
+    .select('*', { count: 'exact' })
+    .order('name')
+    .range(page * pageSize(), (page + 1) * pageSize() - 1)
+  query = supplierActiveScope(active)(query)
+  if (search) {
+    query = query.or(`name.ilike.%${search}%,contact_name.ilike.%${search}%,email.ilike.%${search}%`)
+  }
+  const { data, error, count } = await query
+  if (error) throw error
+  return { data, count, page, pageSize: pageSize() }
+}
+
 export async function fetchSupplier(id) {
   const { data, error } = await supabase
     .from('suppliers')

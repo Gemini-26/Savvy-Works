@@ -6,6 +6,7 @@ import PageContainer from '../../../shared/components/PageContainer.jsx'
 import DashboardCharts from '../../../shared/components/DashboardCharts.jsx'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { formatDate } from '../../../shared/utils/formatDate'
+import { invoiceStatusScope } from '../services/invoiceService'
 
 async function fetchPaidTrend() {
   const days = Array.from({ length: 7 }).map((_, i) => {
@@ -36,12 +37,18 @@ async function fetchPOBreakdown() {
   return Object.entries(counts).map(([name, value]) => ({ name: name.replace('_', ' '), value }))
 }
 
+// Same filters as the Outstanding / Overdue invoice lists, so the numbers match.
+function countInvoices(statusFilter) {
+  const scope = invoiceStatusScope(statusFilter)
+  const q = scope.apply(supabase.from('invoices').select('*', { count: 'exact', head: true }))
+  return scope.orGroup ? q.or(scope.orGroup) : q
+}
+
 async function fetchStats() {
   const [draft, outstanding, overdue, paid, poDraft, poAwaiting, poApproved] = await Promise.all([
     supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('status', 'draft'),
-    supabase.from('invoices').select('*', { count: 'exact', head: true })
-      .not('status', 'in', '("cancelled","paid","draft")'),
-    supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('status', 'overdue'),
+    countInvoices('outstanding'),
+    countInvoices('overdue'),
     supabase.from('invoices').select('*', { count: 'exact', head: true }).eq('status', 'paid'),
     supabase.from('purchase_orders').select('*', { count: 'exact', head: true }).eq('status', 'draft'),
     supabase.from('purchase_orders').select('*', { count: 'exact', head: true }).eq('status', 'awaiting_approval'),

@@ -6,6 +6,7 @@ import CustomerDetailPage from '../modules/customers/pages/CustomerDetailPage'
 import LeadsPage from '../modules/leads/pages/LeadsPage'
 import NewLeadPage from '../modules/leads/pages/NewLeadPage'
 import LeadDetailPage from '../modules/leads/pages/LeadDetailPage'
+import SuppliersPage from '../modules/suppliers/pages/SuppliersPage'
 import JobsPage from '../modules/jobs/pages/JobsPage'
 import NewJobPage from '../modules/jobs/pages/NewJobPage'
 import JobDetailPage from '../modules/jobs/pages/JobDetailPage'
@@ -71,8 +72,8 @@ export const moduleRoutes = [
   { path: 'contacts/customers/logins',   title: 'Customer Logins' },
 
   { path: 'contacts/suppliers/new',      title: 'New Supplier' },
-  { path: 'contacts/suppliers/active',   title: 'Active Suppliers' },
-  { path: 'contacts/suppliers/inactive', title: 'Inactive Suppliers' },
+  { path: 'contacts/suppliers/active',   element: <SuppliersPage active />,         title: 'Active Suppliers' },
+  { path: 'contacts/suppliers/inactive', element: <SuppliersPage active={false} />, title: 'Inactive Suppliers' },
 
   // ── Utility pages ─────────────────────────────────────────────────────────
   { path: 'diary',    title: 'My Diary' },
@@ -82,6 +83,7 @@ export const moduleRoutes = [
   // ── Leads ─────────────────────────────────────────────────────────────────
   { path: 'leads/new',        element: <NewLeadPage />,                                    title: 'New Lead' },
   { path: 'leads/all',        element: <LeadsPage />,                                       title: 'All Leads' },
+  { path: 'leads/open',       element: <LeadsPage statusFilter="open" />,                   title: 'Open Leads' },
   { path: 'leads/:id',        element: <LeadDetailPage />,                                  title: 'Lead' },
   { path: 'leads/my',         title: 'My Leads' },
   { path: 'leads/unassigned', title: 'Unassigned Leads' },
@@ -95,6 +97,7 @@ export const moduleRoutes = [
   // ── Quotes ────────────────────────────────────────────────────────────────
   { path: 'quotes/dashboard', element: <QuotesDashboardPage />,                              title: 'Quotes Dashboard' },
   { path: 'quotes/new',       element: <NewQuotePage />,                                    title: 'New Quote' },
+  { path: 'quotes/open',      element: <QuotesPage statusFilter="open" />,                  title: 'Open Quotes' },
   { path: 'quotes/draft',     element: <QuotesPage statusFilter="draft" />,                 title: 'Draft Quotes' },
   { path: 'quotes/actioned',  element: <QuotesPage statusFilter="actioned" />,               title: 'Actioned Quotes' },
   { path: 'quotes/accepted',  element: <QuotesPage statusFilter="accepted" />,               title: 'Accepted Quotes' },

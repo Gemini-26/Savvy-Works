@@ -42,6 +42,15 @@ const QUOTE_FILTERS = {
   total:       { column: 'total', type: 'numberRange' },
 }
 
+// What each quote list counts — shared with the Dashboard tile. "Open" is
+// every quote still in play: not yet converted to a job or rejected.
+export const OPEN_QUOTE_STATUSES = ['draft', 'sent', 'actioned', 'accepted']
+export function quoteStatusScope(statusFilter) {
+  if (statusFilter === 'open') return q => q.in('status', OPEN_QUOTE_STATUSES)
+  if (statusFilter) return q => q.eq('status', statusFilter)
+  return q => q
+}
+
 export async function fetchQuotes(statusFilter, page = 0, search = '', filters = {}) {
   let query = supabase
     .from('quotes')
@@ -52,7 +61,7 @@ export async function fetchQuotes(statusFilter, page = 0, search = '', filters =
   const orGroups = []
   orGroups.push(...await keywordGroups(search, QUOTE_KEYWORDS))
 
-  if (statusFilter) query = query.eq('status', statusFilter)
+  query = quoteStatusScope(statusFilter)(query)
   const applyFilters = await buildFilters(QUOTE_FILTERS, filters)
   query = applyFilters(query, orGroups)
 

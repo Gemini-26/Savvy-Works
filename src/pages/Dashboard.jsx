@@ -1,44 +1,67 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { jobStatusScope } from '../modules/jobs/services/jobService'
+import { invoiceStatusScope } from '../modules/finance/services/invoiceService'
+import { quoteStatusScope } from '../modules/quotes/services/quoteService'
+import { leadStatusScope } from '../modules/leads/services/leadService'
+import { supplierActiveScope } from '../modules/finance/services/supplierService'
 import {
   Briefcase, FileText, DollarSign, Users,
   Target, Truck, CheckCircle, AlertCircle,
   ArrowRight
 } from 'lucide-react'
 
-// ── Fetch all dashboard counts in one go ─────────────────────────────────────
+// ── Dashboard counts ─────────────────────────────────────────────────────────
+// Every tile counts with the SAME filter as the list it opens (the *StatusScope
+// helpers live next to each list's fetch function), so the number on a tile is
+// always the number of rows on the page behind it. `hint` says what is counted.
+const head = table => supabase.from(table).select('*', { count: 'exact', head: true })
+
+function scoped(table, scope) {
+  const q = scope.apply(head(table))
+  return scope.orGroup ? q.or(scope.orGroup) : q
+}
+
+const TILES = [
+  { key: 'jobs',            label: 'Active Jobs',      to: '/jobs/active',
+    hint: 'Not completed, invoiced or cancelled',
+    query: () => scoped('jobs', jobStatusScope('active')).is('archived_at', null),
+    icon: Briefcase, color: 'text-blue-600', bg: 'bg-blue-50' },
+  { key: 'quotes',          label: 'Open Quotes',      to: '/quotes/open',
+    hint: 'Draft, sent, actioned or accepted',
+    query: () => quoteStatusScope('open')(head('quotes')),
+    icon: FileText, color: 'text-teal-600', bg: 'bg-teal-50' },
+  { key: 'invoices',        label: 'Unpaid Invoices',  to: '/finance/invoices/outstanding',
+    hint: 'Sent, not yet paid (no drafts)',
+    query: () => scoped('invoices', invoiceStatusScope('outstanding')),
+    icon: DollarSign, color: 'text-violet-600', bg: 'bg-violet-50' },
+  { key: 'customers',       label: 'Customers',        to: '/contacts/customers/active',
+    hint: 'Customers marked active',
+    query: () => head('customers').eq('status', 'active'),
+    icon: Users, color: 'text-orange-600', bg: 'bg-orange-50' },
+  { key: 'leads',           label: 'Open Leads',       to: '/leads/open',
+    hint: 'Not converted or rejected',
+    query: () => leadStatusScope('open')(head('leads')),
+    icon: Target, color: 'text-green-600', bg: 'bg-green-50' },
+  { key: 'completedJobs',   label: 'Completed Jobs',   to: '/jobs/completed',
+    hint: 'Completed, not yet invoiced',
+    query: () => scoped('jobs', jobStatusScope('completed')).is('archived_at', null),
+    icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+  { key: 'overdueInvoices', label: 'Overdue Invoices', to: '/finance/invoices/overdue',
+    hint: 'Unpaid and past the due date',
+    query: () => scoped('invoices', invoiceStatusScope('overdue')),
+    icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50', urgentWhenAny: true },
+  { key: 'suppliers',       label: 'Active Suppliers', to: '/contacts/suppliers/active',
+    hint: 'Suppliers marked active',
+    query: () => supplierActiveScope(true)(head('suppliers')),
+    icon: Truck, color: 'text-slate-600', bg: 'bg-slate-50' },
+]
+
+// A count that fails to load shows "—" instead of a misleading 0.
 async function fetchStats() {
-  const [jobs, quotes, invoices, customers, leads, overdueInvoices, completedJobs, suppliers] = await Promise.all([
-    supabase.from('jobs').select('*', { count: 'exact', head: true })
-      .is('archived_at', null)
-      .not('status', 'in', '("cancelled","invoiced")'),
-    supabase.from('quotes').select('*', { count: 'exact', head: true })
-      .in('status', ['draft','sent']),
-    supabase.from('invoices').select('*', { count: 'exact', head: true })
-      .not('status', 'in', '("cancelled","paid")'),
-    supabase.from('customers').select('*', { count: 'exact', head: true })
-      .eq('status', 'active'),
-    supabase.from('leads').select('*', { count: 'exact', head: true })
-      .not('status', 'in', '("converted","rejected")'),
-    supabase.from('invoices').select('*', { count: 'exact', head: true })
-      .eq('status', 'overdue'),
-    supabase.from('jobs').select('*', { count: 'exact', head: true })
-      .is('archived_at', null)
-      .eq('status', 'completed'),
-    supabase.from('suppliers').select('*', { count: 'exact', head: true })
-      .eq('active', true),
-  ])
-  return {
-    jobs:            jobs.count            ?? 0,
-    quotes:          quotes.count          ?? 0,
-    invoices:        invoices.count        ?? 0,
-    customers:       customers.count       ?? 0,
-    leads:           leads.count           ?? 0,
-    overdueInvoices: overdueInvoices.count ?? 0,
-    completedJobs:   completedJobs.count   ?? 0,
-    suppliers:       suppliers.count       ?? 0,
-  }
+  const results = await Promise.all(TILES.map(t => t.query()))
+  return Object.fromEntries(TILES.map((t, i) => [t.key, results[i].error ? null : (results[i].count ?? 0)]))
 }
 
 // ── Fetch recent jobs ─────────────────────────────────────────────────────────
@@ -87,17 +110,9 @@ export default function Dashboard() {
     })
   }, [])
 
-  const statCards = stats ? [
-    { label: 'Active Jobs',       value: stats.jobs,            icon: Briefcase,   color: 'text-blue-600',   bg: 'bg-blue-50',   to: '/jobs/active' },
-    { label: 'Open Quotes',       value: stats.quotes,          icon: FileText,    color: 'text-teal-600',   bg: 'bg-teal-50',   to: '/quotes/draft' },
-    { label: 'Unpaid Invoices',   value: stats.invoices,        icon: DollarSign,  color: 'text-violet-600', bg: 'bg-violet-50', to: '/finance/invoices/outstanding' },
-    { label: 'Customers',         value: stats.customers,       icon: Users,       color: 'text-orange-600', bg: 'bg-orange-50', to: '/contacts/customers/active' },
-    { label: 'Open Leads',        value: stats.leads,           icon: Target,      color: 'text-green-600',  bg: 'bg-green-50',  to: '/leads/all' },
-    { label: 'Completed Jobs',    value: stats.completedJobs,   icon: CheckCircle, color: 'text-emerald-600',bg: 'bg-emerald-50',to: '/jobs/active' },
-    { label: 'Overdue Invoices',  value: stats.overdueInvoices, icon: AlertCircle, color: 'text-red-600',    bg: 'bg-red-50',    to: '/finance/invoices/overdue',
-      urgent: stats.overdueInvoices > 0 },
-    { label: 'Active Suppliers',  value: stats.suppliers,       icon: Truck,       color: 'text-slate-600',  bg: 'bg-slate-50',  to: '/contacts/suppliers/active' },
-  ] : []
+  const statCards = stats
+    ? TILES.map(t => ({ ...t, value: stats[t.key], urgent: t.urgentWhenAny && stats[t.key] > 0 }))
+    : []
 
   return (
     <div>
@@ -140,10 +155,13 @@ export default function Dashboard() {
                   <div className={`w-10 h-10 ${card.bg} rounded-lg flex items-center justify-center mb-3`}>
                     <Icon size={20} className={card.color} />
                   </div>
-                  <div className="text-2xl font-bold text-gray-900 tabular-nums">{card.value}</div>
+                  <div className="text-2xl font-bold text-gray-900 tabular-nums">{card.value ?? '—'}</div>
                   <div className="text-sm text-gray-500 mt-0.5 flex items-center justify-between">
                     {card.label}
                     <ArrowRight size={14} className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-400" />
+                  </div>
+                  <div className="text-[11px] text-gray-400 mt-1">
+                    {card.value == null ? "Couldn't load — refresh to try again" : card.hint}
                   </div>
                 </Link>
               )

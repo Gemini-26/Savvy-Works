@@ -5,6 +5,19 @@ import { getSettings } from '../../settings/settingsStore'
 // Rows per page come from Settings › General Settings › Lists & Tables.
 const pageSize = () => getSettings().lists.pageSize
 
+// What each lead list counts — shared with the Dashboard tile. Leads made on
+// the New Lead form are saved capitalised ("New", "Converted"), others in
+// lower case, so both spellings are matched. "Open" = not converted/rejected.
+const CLOSED_LEADS = '(converted,rejected,Converted,Rejected)'
+export function leadStatusScope(statusFilter) {
+  if (statusFilter === 'open') return q => q.or(`status.is.null,status.not.in.${CLOSED_LEADS}`)
+  if (statusFilter) {
+    const cap = statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)
+    return q => q.in('status', [statusFilter, cap])
+  }
+  return q => q
+}
+
 export async function fetchLeads(statusFilter, page = 0) {
   let query = supabase
     .from('leads')
@@ -12,7 +25,7 @@ export async function fetchLeads(statusFilter, page = 0) {
     .order('created_at', { ascending: false })
     .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
-  if (statusFilter) query = query.eq('status', statusFilter)
+  query = leadStatusScope(statusFilter)(query)
 
   const { data, error, count } = await query
   if (error) throw error

@@ -44,6 +44,21 @@ const INVOICE_FILTERS = {
   total:         { column: 'total', type: 'numberRange' },
 }
 
+const localToday = () => new Date().toLocaleDateString('en-CA')
+const UNPAID = q => q.not('status', 'in', '("cancelled","paid","draft")')
+
+// What each invoice list counts — shared by the list pages and the Dashboard
+// tiles (see jobStatusScope). "Outstanding" is sent and not yet paid; drafts
+// haven't gone to the customer so they don't count. "Overdue" is unpaid and
+// either marked overdue by hand or past its due date — nothing marks it
+// automatically, so the due date has to count too.
+export function invoiceStatusScope(statusFilter) {
+  if (statusFilter === 'outstanding') return { apply: UNPAID, orGroup: null }
+  if (statusFilter === 'overdue') return { apply: UNPAID, orGroup: `status.eq.overdue,due_date.lt.${localToday()}` }
+  if (statusFilter) return { apply: q => q.eq('status', statusFilter), orGroup: null }
+  return { apply: q => q, orGroup: null }
+}
+
 export async function fetchInvoices(statusFilter, page = 0, search = '', filters = {}) {
   let query = supabase
     .from('invoices')
@@ -54,11 +69,9 @@ export async function fetchInvoices(statusFilter, page = 0, search = '', filters
   const orGroups = []
   orGroups.push(...await keywordGroups(search, INVOICE_KEYWORDS))
 
-  if (statusFilter === 'outstanding') {
-    query = query.not('status', 'in', '("cancelled","paid","draft")')
-  } else if (statusFilter) {
-    query = query.eq('status', statusFilter)
-  }
+  const scope = invoiceStatusScope(statusFilter)
+  query = scope.apply(query)
+  if (scope.orGroup) orGroups.push(scope.orGroup)
 
   const applyFilters = await buildFilters(INVOICE_FILTERS, filters)
   query = applyFilters(query, orGroups)

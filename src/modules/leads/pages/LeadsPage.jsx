@@ -48,7 +48,8 @@ export default function LeadsPage({ statusFilter }) {
     }
   }
 
-  const title = statusFilter === 'actioned'  ? 'Actioned Leads'
+  const title = statusFilter === 'open'      ? 'Open Leads'
+              : statusFilter === 'actioned'  ? 'Actioned Leads'
               : statusFilter === 'rejected'  ? 'Rejected Leads'
               : statusFilter === 'converted' ? 'Converted Leads'
               : 'All Leads'

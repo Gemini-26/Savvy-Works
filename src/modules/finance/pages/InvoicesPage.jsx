@@ -120,7 +120,9 @@ export default function InvoicesPage({ statusFilter }) {
   const filtering = !!debouncedSearch || filterKey !== '{}'
 
   const title    = TITLES[statusFilter] ?? 'All Invoices'
-  const subtitle = statusFilter ? `Invoices with status "${statusFilter}"` : 'All customer invoices'
+  const subtitle = statusFilter === 'outstanding' ? 'Sent and not yet paid (drafts not included)'
+                 : statusFilter === 'overdue'     ? 'Not yet paid and past the due date, or marked overdue'
+                 : statusFilter ? `Invoices with status "${statusFilter}"` : 'All customer invoices'
 
   return (
     <PageContainer>

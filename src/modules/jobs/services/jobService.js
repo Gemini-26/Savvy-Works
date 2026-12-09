@@ -84,6 +84,27 @@ const JOB_FILTERS = {
   created:     { column: 'created_at', type: 'dateRange', timestamp: true },
 }
 
+// Local (SAST) "YYYY-MM-DD" — toISOString() gives the UTC date, which is
+// still yesterday between 00:00 and 02:00.
+const localToday = () => new Date().toLocaleDateString('en-CA')
+
+// What each job list counts, in one place: the list pages AND the Dashboard
+// tiles use this, so a tile's number is always the number of rows its list
+// shows. Returns { apply(query), orGroup } — orGroup (or null) goes through
+// applyOrGroups together with any search/filter groups.
+export function jobStatusScope(statusFilter) {
+  const open = q => q.not('status', 'in', '(cancelled,invoiced,completed)')
+  if (statusFilter === 'active') return { apply: open, orGroup: null }
+  if (statusFilter === 'overdue') {
+    return { apply: q => open(q).not('complete_by', 'is', null).lt('complete_by', localToday()), orGroup: null }
+  }
+  if (statusFilter === 'action_required') {
+    return { apply: q => q, orGroup: 'status.eq.on_hold,and(status.in.(new,assigned),scheduled_for.is.null)' }
+  }
+  if (statusFilter) return { apply: q => q.eq('status', statusFilter), orGroup: null }
+  return { apply: q => q, orGroup: null }
+}
+
 export async function fetchJobs(statusFilter, page = 0, search = '', filters = {}) {
   let query = supabase
     .from('jobs')
@@ -95,18 +116,9 @@ export async function fetchJobs(statusFilter, page = 0, search = '', filters = {
   const orGroups = []
   orGroups.push(...await keywordGroups(search, JOB_KEYWORDS))
 
-  if (statusFilter === 'active') {
-    query = query.not('status', 'in', '(cancelled,invoiced,completed)')
-  } else if (statusFilter === 'overdue') {
-    query = query
-      .not('status', 'in', '(cancelled,invoiced,completed)')
-      .not('complete_by', 'is', null)
-      .lt('complete_by', new Date().toISOString().slice(0, 10))
-  } else if (statusFilter === 'action_required') {
-    orGroups.push('status.eq.on_hold,and(status.in.(new,assigned),scheduled_for.is.null)')
-  } else if (statusFilter) {
-    query = query.eq('status', statusFilter)
-  }
+  const scope = jobStatusScope(statusFilter)
+  query = scope.apply(query)
+  if (scope.orGroup) orGroups.push(scope.orGroup)
 
   const applyFilters = await buildFilters(JOB_FILTERS, filters)
   query = applyFilters(query, orGroups)
