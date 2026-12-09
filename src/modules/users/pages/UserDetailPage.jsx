@@ -7,6 +7,7 @@ import Avatar from '../../../shared/components/Avatar'
 import AvatarUploader from '../../../shared/components/AvatarUploader'
 import { History } from 'lucide-react'
 import TeamMemberLogSections from '../components/TeamMemberLogSections'
+import UserDayClockIns from '../components/UserDayClockIns'
 import PersonKitCard from '../../items/components/PersonKitCard'
 import { fetchTeamMember } from '../services/teamMembersService'
 import DivisionBadge from '../../../shared/components/DivisionBadge'
@@ -362,6 +363,8 @@ export default function UserDetailPage() {
 
       {isAdmin && <PersonKitCard profileId={id} name={form.full_name} />}
 
+      {isAdmin && <UserDayClockIns profileId={id} name={form.full_name?.trim()} canEdit={isAdmin} />}
+
       {formerTeamMember && (
         <section className="mt-8">
           <div className="flex items-center justify-between gap-2 mb-1 max-w-2xl">
@@ -375,7 +378,7 @@ export default function UserDetailPage() {
           </div>
           <p className="text-xs text-gray-500 mb-4 max-w-2xl">
             {form.full_name} was a team member{formerTeamMember.role_title ? ` (${formerTeamMember.role_title})` : ''} before becoming a user.
-            These are the clock-ins and on-site hours technicians logged for them then. New clock-ins are on their own login from now on.
+            These are the clock-ins and on-site hours technicians logged for them then. Their clock-ins since then are under Day clock-ins above.
           </p>
           <TeamMemberLogSections member={formerTeamMember} />
         </section>
