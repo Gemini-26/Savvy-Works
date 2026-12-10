@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, Phone, Mail, Clock, ClipboardCheck, AlertTriangle, ChevronRight } from 'lucide-react'
-import { fetchHoldingsStaff } from '../services/staffService'
+import { fetchHoldingsStaff, hours } from '../services/staffService'
 import { Sheet, ErrorNote, Loading, StatCard, inputCls } from '../components/ui'
 import { formatDay } from '../fleet'
 import Avatar from '../../../shared/components/Avatar'
-import { HOLDINGS, roleLabel } from '../../../shared/division'
+import { HOLDINGS } from '../../../shared/division'
+import StaffCard, { RolePill, ClockLine } from '../components/StaffCard'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -15,31 +16,6 @@ const FILTERS = [
 ]
 
 const isDriver = p => p.role !== 'admin'
-const time = iso => new Date(iso).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })
-const hours = h => (h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1)} h`)
-
-function RolePill({ role }) {
-  const admin = role === 'admin'
-  return (
-    <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"
-      style={admin ? { background: HOLDINGS.black, color: '#ffffff' } : { background: '#ecf8fe', color: '#0a70a5' }}
-    >
-      {admin ? 'Holdings Admin' : roleLabel(role === 'technician' ? 'driver' : role)}
-    </span>
-  )
-}
-
-function ClockLine({ person }) {
-  if (!person.openShift) return <span className="text-xs text-gray-500">Not clocked in</span>
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-900">
-      <span className="w-2 h-2 rounded-full" style={{ background: HOLDINGS.blue }} />
-      Clocked in since {time(person.openShift.clock_in)}
-    </span>
-  )
-}
-
 function StaffSheet({ person, onClose }) {
   return (
     <Sheet title={person.full_name} onClose={onClose}>
@@ -65,9 +41,10 @@ function StaffSheet({ person, onClose }) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         <StatCard label="Hours this week" value={hours(person.hoursThisWeek)} />
         <StatCard label="Checks this week" value={person.checksThisWeek} />
+        <StatCard label="Moved this week" value={person.movedThisWeek} sub="trailers" />
       </div>
 
       <div>
@@ -134,6 +111,7 @@ export default function HoldingsStaffPage() {
 
   const clockedIn = active.filter(p => p.openShift).length
   const checksThisWeek = active.reduce((n, p) => n + p.checksThisWeek, 0)
+  const movedThisWeek = active.reduce((n, p) => n + p.movedThisWeek, 0)
 
   return (
     <div className="p-4 lg:p-8 space-y-4">
@@ -150,7 +128,7 @@ export default function HoldingsStaffPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatCard label="Staff" value={active.length} sub={`${active.filter(isDriver).length} drivers`} dark />
             <StatCard label="Clocked in now" value={clockedIn} />
-            <StatCard label="Checks this week" value={checksThisWeek} />
+            <StatCard label="Checks this week" value={checksThisWeek} sub={`${movedThisWeek} trailers moved`} />
             <StatCard label="Inactive" value={inactive.length} sub="can't sign in" />
           </div>
 
@@ -184,52 +162,13 @@ export default function HoldingsStaffPage() {
           )}
 
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
-            {shown.map(p => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setOpen(p)}
-                className={`text-left bg-white rounded-2xl border border-gray-200 p-4 hover:bg-gray-50 flex flex-col gap-3 ${p.is_active ? '' : 'opacity-60'}`}
-              >
-                <span className="flex items-start gap-3">
-                  <Avatar name={p.full_name} color={p.color || HOLDINGS.blue} url={p.avatar_url} size={44} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-bold text-gray-900 truncate">{p.full_name}</span>
-                    <span className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                      <RolePill role={p.role} />
-                      {!p.is_active && <span className="text-[11px] font-bold text-gray-900">Inactive</span>}
-                    </span>
-                  </span>
-                  <ChevronRight size={16} className="text-gray-400 shrink-0" />
-                </span>
-                <ClockLine person={p} />
-                <span className="grid grid-cols-3 gap-2 rounded-xl bg-gray-50 px-3 py-2 text-center">
-                  <span>
-                    <span className="block text-sm font-black text-gray-900">{hours(p.hoursThisWeek)}</span>
-                    <span className="block text-[10px] uppercase tracking-wider text-gray-500">This week</span>
-                  </span>
-                  <span>
-                    <span className="block text-sm font-black text-gray-900">{p.checksThisWeek}</span>
-                    <span className="block text-[10px] uppercase tracking-wider text-gray-500">Checks</span>
-                  </span>
-                  <span>
-                    <span className="block text-sm font-black text-gray-900 truncate">{p.lastCheck ? formatDay(p.lastCheck.inspected_on) : '—'}</span>
-                    <span className="block text-[10px] uppercase tracking-wider text-gray-500">Last check</span>
-                  </span>
-                </span>
-                {p.phone && (
-                  <span className="flex items-center gap-1.5 text-xs text-gray-500">
-                    <Phone size={12} /> {p.phone}
-                  </span>
-                )}
-              </button>
-            ))}
+            {shown.map(p => <StaffCard key={p.id} person={p} onClick={() => setOpen(p)} />)}
           </div>
           {shown.length === 0 && <p className="p-6 text-center text-sm text-gray-500">No staff match.</p>}
 
           <p className="flex items-start gap-2 text-xs text-gray-500">
             <Clock size={14} className="shrink-0 mt-0.5" />
-            Hours count from Monday, using the clock-in button. Checks are the weekly trailer checks done in the app.
+            Hours count from Monday, using the clock-in button. Checks are the weekly trailer checks done in the app. Moved counts the trailers each person moved to a new site, client or status this week.
           </p>
         </>
       )}

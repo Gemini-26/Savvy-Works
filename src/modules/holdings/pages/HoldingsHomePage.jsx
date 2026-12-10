@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { FolderOpen, Briefcase, User, ChevronRight, Sparkles } from 'lucide-react'
 import Avatar from '../../../shared/components/Avatar'
 import { HOLDINGS } from '../../../shared/division'
+import { MyStaffCard } from '../components/StaffCard'
 
 function greeting(now = new Date()) {
   const h = now.getHours()
@@ -40,6 +41,9 @@ export default function HoldingsHomePage({ profile }) {
           <p className="text-sm" style={{ color: 'rgba(255,255,255,0.65)' }}>Welcome to Savvy Holdings Group</p>
         </div>
       </section>
+
+      {/* My week: hours, checks, trailers moved */}
+      <MyStaffCard profile={profile} />
 
       {/* Quick links */}
       <section className="space-y-2">

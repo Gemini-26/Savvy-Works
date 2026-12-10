@@ -5,6 +5,7 @@ import { fetchTrailers, fetchClients, fetchRecentInspections } from '../services
 import { checkStatus, inspectionProblems, CHECK_EVERY_DAYS, formatDay } from '../fleet'
 import { StatCard, Loading, ErrorNote } from '../components/ui'
 import { HOLDINGS } from '../../../shared/division'
+import { MyStaffCard } from '../components/StaffCard'
 
 function greeting(now = new Date()) {
   const h = now.getHours()
@@ -61,6 +62,10 @@ export default function HoldingsDashboardPage({ profile }) {
         </p>
         <h1 className="text-2xl font-black text-gray-900">{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
         <p className="text-sm text-gray-500">Here's how the trailer fleet is doing.</p>
+      </div>
+
+      <div className="max-w-md">
+        <MyStaffCard profile={profile} />
       </div>
 
       <ErrorNote>{error}</ErrorNote>
