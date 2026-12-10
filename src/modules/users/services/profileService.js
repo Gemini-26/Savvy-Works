@@ -154,6 +154,22 @@ export async function fetchProfiles(activeOnly = true, page = 0, search = '', { 
   return { data, count, page, pageSize: pageSize() }
 }
 
+// Every login, no paging (User Logs lists everyone). Fetched 1000 at a time,
+// the most Supabase returns per request.
+export async function fetchAllProfiles() {
+  const all = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('full_name')
+      .range(from, from + 999)
+    if (error) throw error
+    all.push(...(data || []))
+    if (!data || data.length < 1000) return all
+  }
+}
+
 export async function fetchProfile(id) {
   const { data, error } = await supabase
     .from('profiles')

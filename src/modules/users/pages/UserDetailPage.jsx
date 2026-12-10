@@ -8,6 +8,7 @@ import AvatarUploader from '../../../shared/components/AvatarUploader'
 import { History } from 'lucide-react'
 import TeamMemberLogSections from '../components/TeamMemberLogSections'
 import UserDayClockIns from '../components/UserDayClockIns'
+import MoveToTeamMembersCard from '../components/MoveToTeamMembersCard'
 import PersonKitCard from '../../items/components/PersonKitCard'
 import { fetchTeamMember, setLoginType } from '../services/teamMembersService'
 import DivisionBadge from '../../../shared/components/DivisionBadge'
@@ -385,6 +386,11 @@ export default function UserDetailPage() {
       {isAdmin && <PersonKitCard profileId={id} name={form.full_name} />}
 
       {isAdmin && <UserDayClockIns profileId={id} formerTeamMemberId={formerTeamMemberId} name={form.full_name?.trim()} canEdit={isAdmin} />}
+
+      {isAdmin && !formerTeamMemberId && form.role === 'technician' && (
+        <MoveToTeamMembersCard profile={form}
+          onMoved={tmId => setForm(prev => ({ ...prev, former_team_member_id: tmId, past_team_member_id: null }))} />
+      )}
 
       {formerTeamMember && (
         <section className="mt-8">
