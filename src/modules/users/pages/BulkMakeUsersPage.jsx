@@ -4,7 +4,7 @@ import { CheckCircle2, AlertTriangle, Loader2, Link2, Search, Eye, EyeOff } from
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import {
-  fetchTeamMembers, fetchExistingLogins, convertTeamMemberToUser, linkTeamMemberToExistingUser,
+  fetchTeamMembers, fetchExistingLogins, convertTeamMemberToUser, linkTeamMemberToExistingUser, LOGIN_TYPE_LABELS,
 } from '../services/teamMembersService'
 import { fetchOpenTeamShifts } from '../../../shared/services/teamShiftService'
 import { formatTime } from '../../../shared/utils/formatDate'
@@ -77,7 +77,7 @@ export default function BulkMakeUsersPage() {
         setLogins(profiles)
         setClockedIn(Object.fromEntries(shifts.map(s => [s.team_member_id, s])))
         setRows(Object.fromEntries(permanent.map(m => [m.id, {
-          selected: false, email: '', password: '', role: 'technician', status: 'idle', message: '',
+          selected: false, email: '', password: '', role: 'team_member', status: 'idle', message: '',
         }])))
       })
       .catch(err => setError(err.message || 'Failed to load team members'))
@@ -91,7 +91,7 @@ export default function BulkMakeUsersPage() {
   const nameMatches = useMemo(() => {
     const byName = {}
     for (const p of logins) {
-      if (p.former_team_member_id) continue
+      if (p.former_team_member_id || p.past_team_member_id) continue
       const k = normName(p.full_name)
       if (k) (byName[k] ||= []).push(p)
     }
@@ -166,7 +166,7 @@ export default function BulkMakeUsersPage() {
         })
         setRow(m.id, { status: 'done', selected: false, profileId, message: r.password ? 'Log-in created' : 'Log-in created — set a password later' })
         // So the "email already used" check knows about it straight away.
-        setLogins(prev => [...prev, { id: profileId, full_name: m.full_name, email: r.email.trim().toLowerCase(), role: r.role, is_active: true, former_team_member_id: m.id }])
+        setLogins(prev => [...prev, { id: profileId, full_name: m.full_name, email: r.email.trim().toLowerCase(), role: r.role === 'admin' ? 'admin' : 'technician', is_active: true, former_team_member_id: r.role === 'technician' ? null : m.id, past_team_member_id: r.role === 'technician' ? m.id : null }])
       } catch (err) {
         setRow(m.id, { status: 'failed', message: err.message || 'Failed' })
       }
@@ -250,6 +250,8 @@ export default function BulkMakeUsersPage() {
         <div>
           <p className="text-xs font-semibold text-gray-600 mb-1.5">Ticked people will be</p>
           <div className="flex gap-1.5">
+            <button type="button" disabled={!selected.length} onClick={() => applyToSelected({ role: 'team_member' })}
+              className="px-3 py-1.5 rounded border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40">All Team Members</button>
             <button type="button" disabled={!selected.length} onClick={() => applyToSelected({ role: 'technician' })}
               className="px-3 py-1.5 rounded border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40">All Technicians</button>
             <button type="button" disabled={!selected.length} onClick={() => applyToSelected({ role: 'admin' })}
@@ -330,6 +332,7 @@ export default function BulkMakeUsersPage() {
                   </td>
                   <td className="px-3 py-2.5 align-top">
                     <select value={r.role} disabled={locked} onChange={e => setRow(m.id, { role: e.target.value })} className={inputCls}>
+                      <option value="team_member">Team Member</option>
                       <option value="technician">Technician</option>
                       <option value="admin">Admin</option>
                     </select>
@@ -379,7 +382,7 @@ export default function BulkMakeUsersPage() {
               {ready.map(m => (
                 <li key={m.id} className="px-3 py-1.5 flex justify-between gap-2">
                   <span className="font-medium text-gray-800 truncate">{m.full_name}</span>
-                  <span className="truncate">{rows[m.id].email.trim().toLowerCase()} · {rows[m.id].role === 'admin' ? 'Admin' : 'Technician'}</span>
+                  <span className="truncate">{rows[m.id].email.trim().toLowerCase()} · {LOGIN_TYPE_LABELS[rows[m.id].role] || 'Team Member'}</span>
                 </li>
               ))}
             </ul>

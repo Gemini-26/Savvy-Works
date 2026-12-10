@@ -11,6 +11,7 @@ import { fetchOpenTeamShifts, onTeamShiftChange } from '../../../shared/services
 import { formatTime } from '../../../shared/utils/formatDate'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import ConvertTeamMemberModal from '../components/ConvertTeamMemberModal'
+import MakeTeamMemberModal from '../components/MakeTeamMemberModal'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
@@ -26,6 +27,7 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
   const [editingId, setEditingId] = useState(null)
   const [editForm, setEditForm] = useState({ full_name: '', phone: '', role_title: '' })
   const [converting, setConverting] = useState(null)
+  const [makingTeam, setMakingTeam] = useState(null)
   const [convertedIds, setConvertedIds] = useState(new Set())
 
   async function load() {
@@ -337,6 +339,15 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
                         >
                           Edit
                         </button>
+                        {m.is_casual && (
+                          <button
+                            onClick={() => setMakingTeam(m)}
+                            className="text-xs font-medium text-emerald-600 hover:text-emerald-800 mr-3"
+                            title="Make this casual a regular team member (then they can get a log-in)"
+                          >
+                            Make team member
+                          </button>
+                        )}
                         {m.is_active && !m.is_casual && (
                           <button
                             onClick={() => setConverting(m)}
@@ -360,6 +371,18 @@ export default function ActiveTeamMembersPage({ activeOnly = true }) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {makingTeam && (
+        <MakeTeamMemberModal
+          member={makingTeam}
+          onClose={() => setMakingTeam(null)}
+          onDone={async () => {
+            setMakingTeam(null)
+            if (activeOnly) await load()
+            else navigate('/users/team/active')
+          }}
+        />
       )}
 
       {converting && (

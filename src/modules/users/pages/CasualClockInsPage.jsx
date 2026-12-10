@@ -13,6 +13,7 @@ import { teamPlace, teamShiftMs } from '../../../shared/utils/teamShiftText'
 import { formatHoursDuration } from '../../../shared/utils/shiftSummary'
 import { formatDate, formatTime, toDateStr } from '../../../shared/utils/formatDate'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
+import MakeTeamMemberModal from '../components/MakeTeamMemberModal'
 import { getSettings } from '../../settings/settingsStore'
 
 // A shift this long is almost always a clock-out nobody tapped.
@@ -74,6 +75,7 @@ export default function CasualClockInsPage() {
   const [loadedRange, setLoadedRange] = useState(null)
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [makingTeam, setMakingTeam] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   const [search, setSearch] = useState('')
@@ -289,6 +291,13 @@ export default function CasualClockInsPage() {
                             </span>
                           )}
                         </div>
+                        {isAdmin && (
+                          <button type="button"
+                            onClick={e => { e.stopPropagation(); setMakingTeam({ id: g.linkId, full_name: g.name }) }}
+                            className="ml-auto shrink-0 text-xs font-semibold text-emerald-600 hover:text-emerald-800">
+                            Make team member
+                          </button>
+                        )}
                         <p className="text-xs text-gray-500 shrink-0 text-right">
                           {g.days.size} day{g.days.size === 1 ? '' : 's'} · {g.shifts.length} clock-in{g.shifts.length === 1 ? '' : 's'} ·{' '}
                           <span className="font-semibold text-gray-700">{formatHoursDuration(g.totalMs)}</span>
@@ -358,6 +367,13 @@ export default function CasualClockInsPage() {
             await adjustTeamShiftTimes(editing.id, { clock_in: start, clock_out: end }, reason)
           }}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {makingTeam && (
+        <MakeTeamMemberModal
+          member={makingTeam}
+          onClose={() => setMakingTeam(null)}
+          onDone={() => { setMakingTeam(null); setReloadKey(k => k + 1) }}
         />
       )}
     </PageContainer>

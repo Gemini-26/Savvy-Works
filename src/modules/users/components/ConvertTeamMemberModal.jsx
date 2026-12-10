@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { X, Wrench, ShieldCheck } from 'lucide-react'
+import { X, Wrench, ShieldCheck, HardHat } from 'lucide-react'
 import { convertTeamMemberToUser } from '../services/teamMembersService'
 
 const inputCls = 'w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
 const ROLES = [
-  { value: 'technician', label: 'Technician', icon: Wrench,      hint: 'Uses the technician app: jobs, clock-ins, site photos' },
-  { value: 'admin',      label: 'Admin',      icon: ShieldCheck, hint: 'Full access to the office side of the system' },
+  { value: 'team_member', label: 'Team Member', icon: HardHat,     hint: 'Team Member view: their hours, jobs and clock-ins with a Team Leader' },
+  { value: 'technician',  label: 'Technician',  icon: Wrench,      hint: 'Full technician app: jobs, clock-ins, site photos, clocks in others' },
+  { value: 'admin',       label: 'Admin',       icon: ShieldCheck, hint: 'Full access to the office side of the system' },
 ]
 
 // Turns a team member (no login) into an app user (login + profile).
@@ -15,7 +16,7 @@ const ROLES = [
 export default function ConvertTeamMemberModal({ member, clockedIn = false, onClose, onConverted }) {
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState(member.phone || '')
-  const [role, setRole] = useState('technician')
+  const [role, setRole] = useState('team_member')
   const [setPasswordNow, setSetPasswordNow] = useState(true)
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -48,7 +49,7 @@ export default function ConvertTeamMemberModal({ member, clockedIn = false, onCl
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>
       <form onSubmit={handleSubmit} onClick={e => e.stopPropagation()}
-        className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[92vh] flex flex-col">
+        className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
           <div>
             <h2 className="font-semibold text-gray-900">Create a log-in</h2>
@@ -72,7 +73,7 @@ export default function ConvertTeamMemberModal({ member, clockedIn = false, onCl
 
           <div>
             <label className="block text-xs font-semibold text-gray-600 mb-1">They will be</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {ROLES.map(r => {
                 const Icon = r.icon
                 const selected = role === r.value
@@ -107,7 +108,10 @@ export default function ConvertTeamMemberModal({ member, clockedIn = false, onCl
           </div>
 
           <p className="text-xs text-gray-500 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
-            {member.full_name} stays on Active Team Members (marked “Has login”) and clocks in on their own phone from now on. Their past clock-ins, on-site hours and documents come with them.
+            {role === 'technician'
+              ? `${member.full_name} moves to Active Users as a technician and clocks in on their own phone from now on.`
+              : `${member.full_name} stays on Active Team Members (marked “Has login”) and clocks in on their own phone from now on.`}
+            {' '}Their past clock-ins, on-site hours and documents come with them.
           </p>
 
           <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">

@@ -9,7 +9,7 @@ import { History } from 'lucide-react'
 import TeamMemberLogSections from '../components/TeamMemberLogSections'
 import UserDayClockIns from '../components/UserDayClockIns'
 import PersonKitCard from '../../items/components/PersonKitCard'
-import { fetchTeamMember } from '../services/teamMembersService'
+import { fetchTeamMember, setLoginType } from '../services/teamMembersService'
 import DivisionBadge from '../../../shared/components/DivisionBadge'
 import { divisionOf, rolesFor, roleLabel } from '../../../shared/division'
 import ChangeDepartmentModal from '../components/ChangeDepartmentModal'
@@ -72,7 +72,28 @@ export default function UserDetailPage() {
   }, [id, isAdmin])
 
   // Made a user from a team member: their old On-Site Log comes with them.
-  const formerTeamMemberId = form?.former_team_member_id
+  // Team Member log-ins link by former_team_member_id, Technician log-ins by
+  // past_team_member_id (see setLoginType); both bring their old log along.
+  const formerTeamMemberId = form?.former_team_member_id || form?.past_team_member_id
+  const loginType = form?.role === 'admin' ? 'admin' : form?.former_team_member_id ? 'team_member' : 'technician'
+  const [switchingType, setSwitchingType] = useState(false)
+  async function switchLoginType(type) {
+    if (!formerTeamMemberId || type === loginType) return
+    setSwitchingType(true)
+    setError(null)
+    try {
+      await setLoginType(id, formerTeamMemberId, type)
+      setForm(prev => ({
+        ...prev,
+        former_team_member_id: type === 'team_member' ? formerTeamMemberId : null,
+        past_team_member_id: type === 'technician' ? formerTeamMemberId : null,
+      }))
+    } catch (err) {
+      setError(err.message || 'Could not change the log-in type')
+    } finally {
+      setSwitchingType(false)
+    }
+  }
   const [fetchedTeamMember, setFetchedTeamMember] = useState(null)
   useEffect(() => {
     if (!formerTeamMemberId) return
@@ -376,6 +397,20 @@ export default function UserDetailPage() {
               Team member record →
             </button>
           </div>
+          {isAdmin && form.role !== 'admin' && (
+            <div className="flex flex-wrap items-center gap-2 mb-3 max-w-2xl">
+              <span className="text-xs font-semibold text-gray-600">Log-in type:</span>
+              {[['team_member', 'Team Member'], ['technician', 'Technician']].map(([value, label]) => (
+                <button key={value} type="button" disabled={switchingType} onClick={() => switchLoginType(value)}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors disabled:opacity-50 ${loginType === value ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>
+                  {label}
+                </button>
+              ))}
+              <span className="text-[11px] text-gray-400">
+                {loginType === 'team_member' ? 'Team Member view; listed on Team Members.' : 'Full technician app; listed on Active Users.'} They see the change after Refresh.
+              </span>
+            </div>
+          )}
           <p className="text-xs text-gray-500 mb-4 max-w-2xl">
             {form.full_name} was a team member{formerTeamMember.role_title ? ` (${formerTeamMember.role_title})` : ''} before becoming a user.
             Below is that team member record: clock-ins a Team Leader taps for them still land here (they are also counted under Day clock-ins above), plus their on-site hours with technicians.

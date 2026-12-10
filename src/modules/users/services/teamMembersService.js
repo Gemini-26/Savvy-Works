@@ -239,18 +239,29 @@ function unguessablePassword() {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') + 'Aa1!'
 }
 
+// The three log-in types "Create Log-in" offers:
+//   team_member -> role technician, linked by former_team_member_id: the Team
+//                  Member view and the assistant clock rules
+//   technician  -> role technician, linked by past_team_member_id: a full
+//                  technician (the link only carries their old log)
+//   admin       -> role admin, linked by former_team_member_id
+export const LOGIN_TYPES = ['team_member', 'technician', 'admin']
+export const LOGIN_TYPE_LABELS = { team_member: 'Team Member', technician: 'Technician', admin: 'Admin' }
+
 // Promote a team member (no login) to an app user (login + profile) as a
-// technician or admin. The team member row is deactivated rather than
-// deleted so their clock-ins, on-site hours and documents are kept.
+// Team Member, Technician or Admin (`role` is one of LOGIN_TYPES). The team
+// member row is deactivated rather than deleted so their clock-ins, on-site
+// hours and documents are kept.
 // Returns the new user's profile id (null if it can't be looked up).
 export async function convertTeamMemberToUser(member, { email, phone, role, password }) {
-  if (!['technician', 'admin'].includes(role)) throw new Error('Pick Technician or Admin.')
+  if (!LOGIN_TYPES.includes(role)) throw new Error('Pick Team Member, Technician or Admin.')
+  const loginType = role
 
   const { id: authUserId } = await callCreateUser({
     email,
     password: password || unguessablePassword(),
     full_name: member.full_name,
-    role,
+    role: loginType === 'admin' ? 'admin' : 'technician',
     phone: phone || null,
     former_team_member_id: member.id,
     // A "set it later" password is a throwaway; only a real one is kept.
@@ -271,8 +282,77 @@ export async function convertTeamMemberToUser(member, { email, phone, role, pass
   // effort: the user is already made, and older databases lack the column.
   if (data?.id) {
     await supabase.from('profiles').update({ former_team_member_id: member.id }).eq('id', data.id)
+    if (loginType === 'technician') {
+      try {
+        await setLoginType(data.id, member.id, 'technician')
+      } catch (err) {
+        throw new Error(`${member.full_name}'s log-in was made, but could not be switched to Technician (${err.message}). Change it on their user page.`, { cause: err })
+      }
+    }
   }
   return { profileId: data?.id ?? null }
+}
+
+// Switch someone who used to be a team member between the Team Member view
+// (former_team_member_id) and a full technician (past_team_member_id). Their
+// old clock-ins and on-site hours stay linked either way.
+export async function setLoginType(profileId, teamMemberId, type) {
+  const updates = type === 'technician'
+    ? { former_team_member_id: null, past_team_member_id: teamMemberId }
+    : { past_team_member_id: null, former_team_member_id: teamMemberId }
+  const { data, error } = await supabase.from('profiles').update(updates).eq('id', profileId).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('No change was saved. Check you are signed in as an admin.')
+}
+
+// Other casual records with the same name: a new one is made each time a
+// casual is clocked in by name, so one person can have many. With how many
+// clock-ins and on-site visits each holds.
+export async function fetchSameNameCasuals(member) {
+  const name = (member.full_name || '').trim()
+  if (!name) return []
+  const { data, error } = await supabase
+    .from('team_members')
+    .select('id, full_name, created_at, team_member_shifts(count), assignment_team_members(count)')
+    .eq('is_casual', true)
+    .ilike('full_name', name.replace(/[%_]/g, m => `\\${m}`))
+    .neq('id', member.id)
+    .order('created_at')
+  if (error) throw error
+  return (data || []).map(r => ({
+    id: r.id,
+    full_name: r.full_name,
+    created_at: r.created_at,
+    clockIns: r.team_member_shifts?.[0]?.count ?? 0,
+    onSite: r.assignment_team_members?.[0]?.count ?? 0,
+  }))
+}
+
+// Make a casual a regular team member (active, no "Casual" tag), folding the
+// other casual records in `mergeIds` into it. Admins only (checked by the
+// database function).
+export async function makeCasualTeamMember(member, { full_name, role_title, phone, mergeIds = [] }) {
+  // Same name or phone as a regular (non-casual) team member: that is
+  // probably them already, so don't make a second one.
+  const name = (full_name || member.full_name || '').trim().toLowerCase()
+  const digits = phoneDigits(phone)
+  const { data: regulars, error: dupErr } = await supabase
+    .from('team_members').select('id, full_name, phone, is_active').eq('is_casual', false)
+  if (dupErr) throw dupErr
+  const clash = (regulars || []).find(m => m.id !== member.id && (
+    (name && m.full_name?.trim().toLowerCase() === name) || (digits && phoneDigits(m.phone) === digits)))
+  if (clash) {
+    throw new Error(`"${clash.full_name}" is already a team member${clash.is_active ? '' : ' (deactivated — reactivate them under Inactive Team Members)'}. Use a different name, or keep them as a casual.`)
+  }
+  const { data, error } = await supabase.rpc('make_casual_team_member', {
+    p_keep: member.id,
+    p_merge: mergeIds,
+    p_full_name: full_name?.trim() || null,
+    p_role_title: role_title?.trim() || null,
+    p_phone: phone?.trim() || null,
+  })
+  if (error) throw error
+  return data
 }
 
 // "Column doesn't exist" — the former_team_member_id migration
@@ -283,11 +363,12 @@ const isMissingColumn = err => err?.code === '42703' || /former_team_member_id/.
 export async function fetchConvertedProfile(teamMemberId) {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, role, is_active')
-    .eq('former_team_member_id', teamMemberId)
+    .select('id, full_name, role, is_active, former_team_member_id')
+    .or(`former_team_member_id.eq.${teamMemberId},past_team_member_id.eq.${teamMemberId}`)
+    .limit(1)
     .maybeSingle()
   if (error) {
-    if (isMissingColumn(error)) return null
+    if (isMissingColumn(error) || /past_team_member_id/.test(error.message || '')) return null
     throw error
   }
   return data
@@ -297,13 +378,13 @@ export async function fetchConvertedProfile(teamMemberId) {
 export async function fetchConvertedTeamMemberIds() {
   const { data, error } = await supabase
     .from('profiles')
-    .select('former_team_member_id')
-    .not('former_team_member_id', 'is', null)
+    .select('former_team_member_id, past_team_member_id')
+    .or('former_team_member_id.not.is.null,past_team_member_id.not.is.null')
   if (error) {
-    if (isMissingColumn(error)) return new Set()
+    if (isMissingColumn(error) || /past_team_member_id/.test(error.message || '')) return new Set()
     throw error
   }
-  return new Set((data || []).map(r => r.former_team_member_id))
+  return new Set((data || []).map(r => r.former_team_member_id || r.past_team_member_id))
 }
 
 // Every user login in the company, for spotting team members who already have
@@ -311,7 +392,7 @@ export async function fetchConvertedTeamMemberIds() {
 export async function fetchExistingLogins() {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, email, role, is_active, former_team_member_id')
+    .select('*')
   if (error) throw error
   return data || []
 }

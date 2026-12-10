@@ -4,6 +4,7 @@ import { Users, Phone, UserCheck } from 'lucide-react'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { fetchTeamMember, fetchConvertedProfile } from '../services/teamMembersService'
 import TeamMemberLogSections from '../components/TeamMemberLogSections'
+import MakeTeamMemberModal from '../components/MakeTeamMemberModal'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 
 // A team member (labourer/helper) has no login. Their record has two parts:
@@ -19,6 +20,8 @@ export default function TeamMemberLogPage() {
   const [nowUser, setNowUser] = useState(null)   // their profile, if they were made a user
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [makingTeam, setMakingTeam] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     fetchTeamMember(id)
@@ -26,7 +29,7 @@ export default function TeamMemberLogPage() {
       .catch(err => setError(err.message || 'Failed to load team member log'))
       .finally(() => setLoading(false))
     fetchConvertedProfile(id).then(setNowUser).catch(() => {})
-  }, [id])
+  }, [id, reloadKey])
 
   if (loading) return <PageContainer><p className="text-sm text-gray-400 mt-8">Loading…</p></PageContainer>
   if (error)   return <PageContainer><p className="text-sm text-red-500 mt-8">{error}</p></PageContainer>
@@ -49,6 +52,12 @@ export default function TeamMemberLogPage() {
           </div>
         </div>
         <div className="flex gap-2">
+          {isAdmin && member.is_casual && (
+            <button type="button" onClick={() => setMakingTeam(true)}
+              className="bg-emerald-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-emerald-700 transition-colors">
+              Make team member
+            </button>
+          )}
           {isAdmin && (
             <button type="button" onClick={() => navigate(`/users/team/${id}/documents`)}
               className="bg-indigo-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-indigo-700 transition-colors">
@@ -76,7 +85,15 @@ export default function TeamMemberLogPage() {
         </p>
       )}
 
-      <TeamMemberLogSections member={member} />
+      <TeamMemberLogSections key={reloadKey} member={member} />
+
+      {makingTeam && (
+        <MakeTeamMemberModal
+          member={member}
+          onClose={() => setMakingTeam(false)}
+          onDone={() => { setMakingTeam(false); setReloadKey(k => k + 1) }}
+        />
+      )}
 
     </PageContainer>
   )
