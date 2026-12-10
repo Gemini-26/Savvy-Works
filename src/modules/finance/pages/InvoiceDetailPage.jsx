@@ -11,6 +11,7 @@ import { buildWhatsappLink } from '../../../shared/utils/whatsapp'
 import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
+import SageInvoiceBox from '../components/SageInvoiceBox'
 import { fetchJobTechnicianSummary } from '../../planner/services/appointmentService'
 import { downloadInvoicePdf, previewInvoicePdf, invoicePdfBase64 } from '../utils/invoicePdf'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
@@ -493,6 +494,9 @@ export default function InvoiceDetailPage() {
           <button type="button" onClick={() => setJustCreated(false)} className="text-teal-600 hover:text-teal-800 text-lg leading-none">×</button>
         </div>
       )}
+
+      {/* Send to Sage (admins) — hidden while editing, so it always sends the saved invoice. */}
+      {ro && <SageInvoiceBox invoice={form} />}
 
       {/* Send to customer — available for drafts too: an admin-created invoice
           starts as a draft, and sending it is what makes it live. Hidden while

@@ -475,3 +475,11 @@ enabled = true
 # verify_jwt = true.
 verify_jwt = false
 entrypoint = "./functions/change-login/index.ts"
+
+[functions.sage]
+enabled = true
+# Checks the caller's login itself (db.auth.getUser, Civils & Plumbing admins
+# only). Explicit so a plain `supabase functions deploy` does not fall back to
+# verify_jwt = true.
+verify_jwt = false
+entrypoint = "./functions/sage/index.ts"

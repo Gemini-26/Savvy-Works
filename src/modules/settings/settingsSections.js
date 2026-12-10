@@ -1,7 +1,7 @@
 import {
   Building2, PanelTop, Palette, ShieldCheck, FileText, Briefcase,
   Receipt, Rows3, Smartphone, DatabaseBackup, FileType2, MessageCircle,
-  Percent, ListChecks, Package, CalendarClock, Clock,
+  Percent, ListChecks, Package, CalendarClock, Clock, Calculator,
 } from 'lucide-react'
 import { QUOTE_STATUS_OPTIONS, JOB_STATUS_OPTIONS, INVOICE_STATUS_OPTIONS } from './settingsDefaults'
 
@@ -435,6 +435,16 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'sage',
+    group: 'Integrations',
+    label: 'Sage Accounting',
+    icon: Calculator,
+    blurb: 'Send invoices from Savvy Works into Sage Business Cloud Accounting (South Africa).',
+    keys: [],
+    panel: 'sage',
+    keywords: 'sage accounting pastel integration send invoice tax vat api',
+  },
+  {
     id: 'backup',
     group: 'App',
     label: 'Backup & Reset',
@@ -458,4 +468,4 @@ export const SEARCH_INDEX = SECTIONS.flatMap(s => [
 ])
 
 // Rail headings, in order.
-export const SECTION_GROUPS = ['General', 'Documents', 'Modules', 'App']
+export const SECTION_GROUPS = ['General', 'Documents', 'Modules', 'Integrations', 'App']
