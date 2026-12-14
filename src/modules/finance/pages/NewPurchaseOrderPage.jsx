@@ -6,6 +6,7 @@ import { createPurchaseOrder } from '../services/purchaseOrderService'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import SupplierField from '../components/SupplierField'
+import { supplierPatch, supplierDetailsForSave } from '../utils/poSupplier'
 import SiteField from '../../customers/components/SiteField'
 import RefPicker from '../../../shared/components/RefPicker'
 import { searchQuotesForRef, searchJobsForRef, searchInvoicesForRef } from '../utils/refSearch'
@@ -36,8 +37,7 @@ export default function NewPurchaseOrderPage() {
   const [error,  setError]  = useState(null)
 
   const [form, setForm] = useState({
-    supplier_id: null,
-    supplier_name: '',
+    ...supplierPatch(null),
     customer_id: null,
     site_id: null,
     expected_delivery_date: '',
@@ -81,6 +81,7 @@ export default function NewPurchaseOrderPage() {
       await createPurchaseOrder({
         supplier_id:  form.supplier_id,
         supplier_name: form.supplier_name,
+        ...supplierDetailsForSave(form),
         customer_id:  form.customer_id,
         site_id:      form.site_id,
         expected_delivery_date: form.expected_delivery_date || null,
@@ -133,10 +134,7 @@ export default function NewPurchaseOrderPage() {
             <h2 className="text-sm font-bold text-blue-600 uppercase tracking-wider border-b border-gray-100 pb-2">
               Supplier Details
             </h2>
-            <SupplierField
-              supplierId={form.supplier_id}
-              onChange={supplier => { set('supplier_id', supplier?.id || null); set('supplier_name', supplier?.name || '') }}
-            />
+            <SupplierField value={form} onChange={patch => setForm(prev => ({ ...prev, ...patch }))} />
           </div>
 
           <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-3">

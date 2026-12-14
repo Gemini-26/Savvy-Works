@@ -2,27 +2,31 @@ import { useState } from 'react'
 import { useSuppliers } from '../../../shared/hooks/useSuppliers'
 import { createSupplier } from '../services/supplierService'
 import EmailsInput from '../../../shared/components/EmailsInput'
+import { supplierPatch } from '../utils/poSupplier'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 const labelCls = 'block text-xs font-medium text-gray-500 mb-1'
 
 const emptyDraft = { name: '', contact_name: '', email: '', phone: '', mobile: '', address: '', city: '', county: '', postcode: '' }
 
-// Supplier picker for Purchase Orders — the "suppliers" table existed but had
-// zero rows and no UI anywhere before this. Selecting a supplier shows its
-// contact/address details (read-only, sourced straight from the suppliers
-// row); "+ New Supplier" creates one inline without leaving the page.
-export default function SupplierField({ supplierId, onChange }) {
+// Supplier on a Purchase Order: pick one from the suppliers list (or add a
+// new one with "+") and its contact, address, phones and email are filled
+// in below. Those boxes belong to this PO — change them for this order and
+// the supplier's own record stays as it is.
+//
+// value: the PO form (supplier_id, supplier_name, supplier_*); onChange(patch).
+export default function SupplierField({ value, onChange }) {
   const { suppliers, loading, reload } = useSuppliers()
   const [creating, setCreating] = useState(false)
   const [draft, setDraft] = useState(emptyDraft)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
 
-  const selected = suppliers.find(s => s.id === supplierId) || null
+  const supplierId = value.supplier_id
+  const listed = suppliers.some(s => s.id === supplierId)
 
-  function setDraftField(field, value) {
-    setDraft(prev => ({ ...prev, [field]: value }))
+  function setDraftField(field, v) {
+    setDraft(prev => ({ ...prev, [field]: v }))
   }
 
   async function handleCreate() {
@@ -35,7 +39,7 @@ export default function SupplierField({ supplierId, onChange }) {
     try {
       const supplier = await createSupplier(draft)
       await reload()
-      onChange(supplier)
+      onChange(supplierPatch(supplier))
       setCreating(false)
       setDraft(emptyDraft)
     } catch (err) {
@@ -75,36 +79,60 @@ export default function SupplierField({ supplierId, onChange }) {
     )
   }
 
-  return (
+  const box = (field, label, props = {}) => (
     <div>
-      <label className={labelCls}>Supplier <span className="text-red-500">*</span></label>
-      <div className="flex items-center gap-2">
-        <select
-          required
-          value={supplierId || ''}
-          onChange={e => onChange(suppliers.find(s => s.id === e.target.value) || null)}
-          className={inputCls}
-        >
-          <option value="">{loading ? 'Loading…' : 'Select Supplier'}</option>
-          {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <button type="button" onClick={() => setCreating(true)} title="New Supplier"
-          className="shrink-0 w-9 h-9 flex items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100">
-          +
-        </button>
+      <label className={labelCls}>{label}</label>
+      <input value={value[field] || ''} onChange={e => onChange({ [field]: e.target.value })} className={inputCls} {...props} />
+    </div>
+  )
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <label className={labelCls}>Supplier <span className="text-red-500">*</span></label>
+        <div className="flex items-center gap-2">
+          <select
+            required
+            value={supplierId || ''}
+            onChange={e => onChange(supplierPatch(suppliers.find(s => s.id === e.target.value) || null))}
+            className={inputCls}
+          >
+            <option value="">{loading ? 'Loading…' : 'Select Supplier'}</option>
+            {/* A PO's supplier that is no longer active still shows by name. */}
+            {supplierId && !listed && !loading && <option value={supplierId}>{value.supplier_name || 'Current supplier'}</option>}
+            {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <button type="button" onClick={() => setCreating(true)} title="New Supplier"
+            className="shrink-0 w-9 h-9 flex items-center justify-center rounded border border-gray-300 text-gray-600 hover:bg-gray-100">
+            +
+          </button>
+        </div>
       </div>
 
-      {selected && (
-        <div className="mt-2 text-xs text-gray-600 bg-gray-50 border border-gray-100 rounded p-2 space-y-0.5">
-          {selected.contact_name && <p>{selected.contact_name}</p>}
-          {selected.address && <p>{selected.address}</p>}
-          {(selected.city || selected.county || selected.postcode) && (
-            <p>{[selected.city, selected.county, selected.postcode].filter(Boolean).join(', ')}</p>
-          )}
-          {selected.phone && <p>Tel: {selected.phone}</p>}
-          {selected.mobile && <p>Mobile: {selected.mobile}</p>}
-          {selected.email && <p>{selected.email}</p>}
-        </div>
+      {supplierId && (
+        <>
+          <p className="text-xs text-gray-400">Filled in from the supplier. Changes here are for this purchase order only.</p>
+          {box('supplier_contact_name', 'Contact Name', { placeholder: 'Who the order is for' })}
+          <div>
+            <label className={labelCls}>Address</label>
+            <textarea rows={3} value={value.supplier_address || ''} onChange={e => onChange({ supplier_address: e.target.value })}
+              className={inputCls + ' resize-y'} placeholder="Street, area — one line each" />
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {box('supplier_city', 'City')}
+            {box('supplier_county', 'County')}
+            {box('supplier_postcode', 'Postcode')}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {box('supplier_phone', 'Telephone', { type: 'tel', placeholder: '011 123 4567' })}
+            {box('supplier_mobile', 'Mobile', { type: 'tel', placeholder: '082 123 4567' })}
+          </div>
+          <div>
+            <label className={labelCls}>Email</label>
+            <EmailsInput value={value.supplier_email || ''} onChange={v => onChange({ supplier_email: v })} className={inputCls}
+              placeholder="Email — separate several with a comma" />
+          </div>
+        </>
       )}
     </div>
   )

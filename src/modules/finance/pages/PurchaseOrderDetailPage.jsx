@@ -9,6 +9,7 @@ import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { formatDate } from '../../../shared/utils/formatDate'
 import { Eye } from 'lucide-react'
 import SupplierField from '../components/SupplierField'
+import { poSupplier, supplierDetailsForSave } from '../utils/poSupplier'
 import SiteField from '../../customers/components/SiteField'
 import RefPicker from '../../../shared/components/RefPicker'
 import { searchQuotesForRef, searchJobsForRef, searchInvoicesForRef } from '../utils/refSearch'
@@ -102,6 +103,7 @@ export default function PurchaseOrderDetailPage() {
       await updatePurchaseOrder(id, {
         supplier_id:    form.supplier_id    || null,
         supplier_name:  form.supplier_name  || null,
+        ...supplierDetailsForSave(form),
         customer_id:    form.customer_id    || null,
         site_id:        form.site_id        || null,
         expected_delivery_date: form.expected_delivery_date || null,
@@ -145,6 +147,7 @@ export default function PurchaseOrderDetailPage() {
   if (!form)   return <PageContainer><p className="text-sm text-red-500 mt-8">{error || 'Purchase order not found.'}</p></PageContainer>
 
   const ro = !editing
+  const sup = poSupplier(form)
 
   return (
     <PageContainer>
@@ -304,21 +307,18 @@ export default function PurchaseOrderDetailPage() {
             <h2 className="text-sm font-bold text-blue-600 pb-2 border-b border-gray-100">Supplier Details</h2>
             {ro ? (
               <div className="text-sm text-gray-800 space-y-1">
-                <p className="font-medium">{form.suppliers?.name || form.supplier_name || '—'}</p>
-                {form.suppliers?.contact_name && <p className="text-gray-600">{form.suppliers.contact_name}</p>}
-                {form.suppliers?.address && <p className="text-gray-600">{form.suppliers.address}</p>}
-                {(form.suppliers?.city || form.suppliers?.county || form.suppliers?.postcode) && (
-                  <p className="text-gray-600">{[form.suppliers?.city, form.suppliers?.county, form.suppliers?.postcode].filter(Boolean).join(', ')}</p>
+                <p className="font-medium">{sup.name || '—'}</p>
+                {sup.contact_name && <p className="text-gray-600">{sup.contact_name}</p>}
+                {sup.address && <p className="text-gray-600 whitespace-pre-line">{sup.address}</p>}
+                {(sup.city || sup.county || sup.postcode) && (
+                  <p className="text-gray-600">{[sup.city, sup.county, sup.postcode].filter(Boolean).join(', ')}</p>
                 )}
-                {form.suppliers?.phone && <p className="text-gray-600">Tel: {form.suppliers.phone}</p>}
-                {form.suppliers?.mobile && <p className="text-gray-600">Mobile: {form.suppliers.mobile}</p>}
-                {form.suppliers?.email && <p className="text-gray-600">{form.suppliers.email}</p>}
+                {sup.phone && <p className="text-gray-600">Tel: {sup.phone}</p>}
+                {sup.mobile && <p className="text-gray-600">Mobile: {sup.mobile}</p>}
+                {sup.email && <p className="text-gray-600">{sup.email}</p>}
               </div>
             ) : (
-              <SupplierField
-                supplierId={form.supplier_id}
-                onChange={supplier => setForm(prev => ({ ...prev, supplier_id: supplier?.id || null, supplier_name: supplier?.name || '', suppliers: supplier || null }))}
-              />
+              <SupplierField value={form} onChange={patch => setForm(prev => ({ ...prev, ...patch }))} />
             )}
           </div>
 

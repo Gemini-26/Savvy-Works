@@ -54,7 +54,7 @@ async function previewPdf(kind, draft) {
       ])
     } else {
       const { buildPurchaseOrderPdf } = await import('../../finance/utils/purchaseOrderPdf')
-      doc = await buildPurchaseOrderPdf({ ...sampleRecord, po_ref: 'PO-SAMPLE', supplier_name: 'Sample Supplier', reference: 'SUP-123' }, SAMPLE_ITEMS)
+      doc = await buildPurchaseOrderPdf({ ...sampleRecord, po_ref: 'PO-SAMPLE', supplier_name: 'Sample Supplier', supplier_contact_name: 'Sam Supplier', supplier_address: '12 Supply Road\nAnderbolt', supplier_city: 'Boksburg', supplier_postcode: '1459', reference: 'SUP-123' }, SAMPLE_ITEMS)
     }
     })
   } catch (err) {

@@ -4,6 +4,7 @@ import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { loadBrandingImages, drawCompanyBlock, drawTermsPage, drawTextLines, companyName, companyAddressLines, sectionHeading } from './pdfHeader'
 import { docTemplate, drawFooters, hexToRgb } from './pdfTemplate'
 import { drawStandardTermsPage } from './standardTermsPage'
+import { poSupplier } from './poSupplier'
 
 const MARGIN = 40
 const PAGE_W = 595.28 // A4 pt
@@ -79,7 +80,8 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(11)
   doc.setTextColor(20, 20, 20)
-  doc.text(po.suppliers?.name || po.supplier_name || '—', MARGIN, y)
+  const sup = poSupplier(po)
+  doc.text(sup.name || '—', MARGIN, y)
   doc.text('Delivery Address', rightX, y)
   let leftY = y + 16
   let rightY = y + 16
@@ -87,12 +89,8 @@ export async function buildPurchaseOrderPdf(po, lineItems, catalogue = []) {
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
   doc.setTextColor(60, 60, 60)
-  const supplierLines = [
-    po.suppliers?.contact_name,
-    po.suppliers?.address,
-    [po.suppliers?.city, po.suppliers?.county].filter(Boolean).join(', '),
-    po.suppliers?.postcode,
-  ].filter(Boolean)
+  // As typed on the PO: contact, address lines, city, county, postcode.
+  const supplierLines = [sup.contact_name, sup.address, sup.city, sup.county, sup.postcode].filter(Boolean)
   leftY = drawTextLines(doc, supplierLines, { x: MARGIN, y: leftY, width: halfW - 20, lineHeight: 13 })
 
   const deliveryLines = po.customers?.customer_name
