@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
-import { callCreateUser } from '../services/profileService'
-import { DIVISIONS, rolesFor, roleLabel, defaultRoleFor } from '../../../shared/division'
+import { callCreateUser, fetchProfileIdForLogin } from '../services/profileService'
+import { DIVISIONS, defaultRoleFor } from '../../../shared/division'
+import { setStaffRole } from '../../../shared/services/staffRolesService'
+import RoleField from '../components/RoleField'
 
 const COLORS  = [
   { label: 'Blue',   value: '#3B82F6' },
@@ -36,11 +38,14 @@ export default function NewUserPage() {
     full_name: '',
     email:     '',
     password:  '',
-    role:      'technician',
     phone:     '',
     color:     '#3B82F6',
     division:  'plumbing',
   })
+
+  // The chosen role (from staff_roles); its access level is the login's role.
+  const [roleChoice, setRoleChoice] = useState(null)
+  const [preferAccess, setPreferAccess] = useState('technician')
 
   function set(field, value) {
     setForm(prev => ({ ...prev, [field]: value }))
@@ -48,15 +53,23 @@ export default function NewUserPage() {
 
   async function handleSubmit(e) {
     e.preventDefault()
+    if (!roleChoice) { setError('Pick a role.'); return }
     setSaving(true)
     setError(null)
+    let created = false
     try {
       // The profile is made in the chosen division straight away (drivers
-      // can only be Holdings; the server checks that too).
-      await callCreateUser(form)
+      // can only be Holdings; the server checks that too) with the role's
+      // access level; then the role itself is attached.
+      const { id: authUserId } = await callCreateUser({ ...form, role: roleChoice.access })
+      created = true
+      const profileId = await fetchProfileIdForLogin(authUserId)
+      if (profileId) await setStaffRole(profileId, roleChoice.id)
       navigate('/users/active')
     } catch (err) {
-      setError(err.message || 'Failed to create user')
+      setError(created
+        ? `${form.full_name} was created with ${roleChoice.access} access, but the role "${roleChoice.name}" could not be attached (${err.message}).`
+        : (err.message || 'Failed to create user'))
     } finally {
       setSaving(false)
     }
@@ -133,7 +146,11 @@ export default function NewUserPage() {
           <Field label="Division" required>
             <select
               value={form.division}
-              onChange={e => setForm(prev => ({ ...prev, division: e.target.value, role: defaultRoleFor(e.target.value, prev.role) }))}
+              onChange={e => {
+                const division = e.target.value
+                setPreferAccess(defaultRoleFor(division, roleChoice?.access))
+                setForm(prev => ({ ...prev, division }))
+              }}
               className={inputCls}
             >
               {Object.values(DIVISIONS).map(d => (
@@ -144,23 +161,7 @@ export default function NewUserPage() {
           </Field>
 
           <Field label="Role" required>
-            <select
-              value={form.role}
-              onChange={e => {
-                const role = e.target.value
-                // Drivers are Holdings only.
-                setForm(prev => ({ ...prev, role, ...(role === 'driver' ? { division: 'holdings' } : {}) }))
-              }}
-              className={inputCls}
-            >
-              {rolesFor(form.division).map(r => (
-                <option key={r} value={r}>{roleLabel(r)}</option>
-              ))}
-              {form.division !== 'holdings' && <option value="driver">Driver (Holdings)</option>}
-            </select>
-            {form.division === 'holdings' && (
-              <p className="text-xs text-gray-500 mt-1">Driver: the Holdings driver app (trailer jobs, weekly checks). Admin: the Holdings Admin app.</p>
-            )}
+            <RoleField key={form.division} division={form.division} value={roleChoice} onChange={setRoleChoice} preferAccess={preferAccess} />
           </Field>
 
           <Field label="Phone">

@@ -165,7 +165,7 @@ export default function UsersPage({ activeOnly = true }) {
                   </td>
                   <td className="px-5 py-3">
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${ROLE_COLORS[p.role] ?? 'bg-gray-100 text-gray-600'}`}>
-                      {p.role}
+                      {p.staff_role?.name || p.role}
                     </span>
                   </td>
                   {isAdmin && (

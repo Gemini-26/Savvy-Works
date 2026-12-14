@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search, Phone, Mail, Clock, ClipboardCheck, AlertTriangle, ChevronRight } from 'lucide-react'
 import { fetchHoldingsStaff, hours } from '../services/staffService'
+import { fetchStaffRoles } from '../../../shared/services/staffRolesService'
 import { Sheet, ErrorNote, Loading, StatCard, inputCls } from '../components/ui'
 import { formatDay } from '../fleet'
 import Avatar from '../../../shared/components/Avatar'
 import { HOLDINGS } from '../../../shared/division'
 import StaffCard, { RolePill, ClockLine } from '../components/StaffCard'
 import TrailerMovesPanel from '../components/TrailerMovesPanel'
+import StaffRolePicker from '../components/StaffRolePicker'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -17,13 +19,13 @@ const FILTERS = [
 ]
 
 const isDriver = p => p.role !== 'admin'
-function StaffSheet({ person, onClose }) {
+function StaffSheet({ person, onClose, me, roles, onRolesChange, onChanged }) {
   return (
     <Sheet title={person.full_name} onClose={onClose}>
       <div className="flex items-center gap-3">
         <Avatar name={person.full_name} color={person.color || HOLDINGS.blue} url={person.avatar_url} size={56} />
         <div className="min-w-0 space-y-1">
-          <RolePill role={person.role} />
+          <RolePill role={person.role} name={person.staff_role?.name} />
           <div><ClockLine person={person} /></div>
           {!person.is_active && <p className="text-xs font-bold text-gray-900">Inactive: can no longer sign in</p>}
         </div>
@@ -41,6 +43,16 @@ function StaffSheet({ person, onClose }) {
           </a>
         )}
       </div>
+
+      {roles && (
+        <StaffRolePicker
+          person={person}
+          isMe={me?.id === person.id}
+          roles={roles}
+          onRolesChange={onRolesChange}
+          onChanged={onChanged}
+        />
+      )}
 
       <div className="grid grid-cols-3 gap-2">
         <StatCard label="Hours this week" value={hours(person.hoursThisWeek)} />
@@ -76,7 +88,7 @@ function StaffSheet({ person, onClose }) {
       </div>
 
       <p className="text-xs text-gray-500">
-        Logins, roles and moving people between Plumbing and Holdings are done by the Plumbing admins
+        New logins, passwords and moving people between Plumbing and Holdings are done by the Plumbing admins
         (Users › Department &amp; Login).
       </p>
     </Sheet>
@@ -85,17 +97,25 @@ function StaffSheet({ person, onClose }) {
 
 // Everyone who works in Savvy Holdings (drivers and admins), for the Holdings
 // manager: who is clocked in, hours this week and their weekly trailer checks.
-export default function HoldingsStaffPage() {
+export default function HoldingsStaffPage({ profile }) {
   const [staff, setStaff] = useState(null)
   const [error, setError] = useState('')
   const [term, setTerm] = useState('')
   const [filter, setFilter] = useState('all')
   const [showInactive, setShowInactive] = useState(false)
   const [open, setOpen] = useState(null)
+  // Holdings roles for the role picker; null while loading (picker hidden).
+  const [roles, setRoles] = useState(null)
 
   useEffect(() => {
     fetchHoldingsStaff().then(setStaff).catch(err => setError(err.message || 'Could not load your staff.'))
+    fetchStaffRoles('holdings').then(setRoles).catch(() => setRoles(null))
   }, [])
+
+  function handleRoleChanged(updated) {
+    setStaff(list => list.map(p => (p.id === updated.id ? { ...p, ...updated } : p)))
+    setOpen(prev => (prev?.id === updated.id ? { ...prev, ...updated } : prev))
+  }
 
   const active = useMemo(() => (staff || []).filter(p => p.is_active), [staff])
   const inactive = useMemo(() => (staff || []).filter(p => !p.is_active), [staff])
@@ -178,7 +198,16 @@ export default function HoldingsStaffPage() {
         </>
       )}
 
-      {open && <StaffSheet person={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <StaffSheet
+          person={open}
+          onClose={() => setOpen(null)}
+          me={profile}
+          roles={roles}
+          onRolesChange={setRoles}
+          onChanged={handleRoleChanged}
+        />
+      )}
     </div>
   )
 }

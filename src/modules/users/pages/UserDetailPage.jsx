@@ -12,8 +12,10 @@ import MoveToTeamMembersCard from '../components/MoveToTeamMembersCard'
 import PersonKitCard from '../../items/components/PersonKitCard'
 import { fetchTeamMember, setLoginType } from '../services/teamMembersService'
 import DivisionBadge from '../../../shared/components/DivisionBadge'
-import { divisionOf, rolesFor, roleLabel } from '../../../shared/division'
+import { divisionOf, roleLabel } from '../../../shared/division'
 import ChangeDepartmentModal from '../components/ChangeDepartmentModal'
+import RoleField from '../components/RoleField'
+import { setStaffRole } from '../../../shared/services/staffRolesService'
 
 const COLORS = [
   { label: 'Blue',   value: '#3B82F6' },
@@ -145,6 +147,12 @@ export default function UserDetailPage() {
     setForm(prev => ({ ...prev, [field]: value }))
   }
 
+  // Role (edit mode): the picked role from staff_roles. Only saved when the
+  // admin picked one themselves (roleTouched), not when the list loaded.
+  const [roleChoice,  setRoleChoice]  = useState(null)
+  const [roleTouched, setRoleTouched] = useState(false)
+  const roleName = form?.staff_role?.name || roleLabel(form?.role)
+
   async function handleSave(e) {
     e.preventDefault()
     setSaving(true)
@@ -152,9 +160,19 @@ export default function UserDetailPage() {
     try {
       // The photo is changed on its own (AvatarUploader), never through this
       // form, so a stale copy of it here can't put an old picture back.
+      // Role is saved on its own below (set_staff_role checks it), and the
+      // joined staff_role isn't a column.
       const details = { ...form }
       delete details.avatar_url
+      delete details.staff_role
+      delete details.staff_role_id
+      delete details.role
       await updateProfile(id, details)
+      if (roleTouched && roleChoice && roleChoice.id !== form.staff_role_id) {
+        await setStaffRole(id, roleChoice.id)
+        setForm(prev => ({ ...prev, role: roleChoice.access, staff_role_id: roleChoice.id, staff_role: roleChoice }))
+      }
+      setRoleTouched(false)
       setEditing(false)
     } catch (err) {
       setError(err.message || 'Failed to save changes')
@@ -195,7 +213,7 @@ export default function UserDetailPage() {
           <Avatar name={form.full_name} color={form.color || '#3B82F6'} url={form.avatar_url} size={48} />
           <div>
             <h1 className="text-xl font-bold text-gray-900">{form.full_name}</h1>
-            <p className="text-sm text-gray-500 flex items-center gap-2">{roleLabel(form.role)} <DivisionBadge division={divisionOf(form)} /></p>
+            <p className="text-sm text-gray-500 flex items-center gap-2">{roleName} <DivisionBadge division={divisionOf(form)} /></p>
           </div>
         </div>
         <div className="flex gap-2">
@@ -205,7 +223,7 @@ export default function UserDetailPage() {
                 className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors">
                 {saving ? 'Saving…' : '💾 Save'}
               </button>
-              <button type="button" onClick={() => { setEditing(false); setError(null) }}
+              <button type="button" onClick={() => { setEditing(false); setError(null); setRoleChoice(null); setRoleTouched(false) }}
                 className="px-4 py-2 rounded text-sm font-medium border border-gray-300 text-gray-600 hover:bg-gray-50 transition-colors">
                 Cancel
               </button>
@@ -296,32 +314,16 @@ export default function UserDetailPage() {
 
           <Field label="Role">
             {ro
-              ? <p className="py-1.5 text-sm text-gray-800">{roleLabel(form.role)}</p>
-              : <>
-                  <select
-                    value={form.role}
-                    onChange={e => {
-                      // Drivers are Holdings only: picking Driver for a Plumbing
-                      // person is a move, done with their new login.
-                      if (e.target.value === 'driver' && divisionOf(form) !== 'holdings') {
-                        setMovingLogin({ division: 'holdings', role: 'driver' })
-                        return
-                      }
-                      set('role', e.target.value)
-                    }}
-                    className={inputCls}
-                  >
-                    {rolesFor(divisionOf(form), form.role).map(r => (
-                      <option key={r} value={r}>{roleLabel(r)}</option>
-                    ))}
-                    {divisionOf(form) !== 'holdings' && isAdmin && form.auth_user_id && me?.id !== id && (
-                      <option value="driver">Driver (moves them to Holdings…)</option>
-                    )}
-                  </select>
-                  {divisionOf(form) === 'holdings' && (
-                    <p className="text-xs text-gray-500 mt-1">Driver: the Holdings driver app. Admin: the Holdings Admin app.</p>
-                  )}
-                </>
+              ? <p className="py-1.5 text-sm text-gray-800">{roleName}</p>
+              : isAdmin
+                ? <RoleField
+                    key={divisionOf(form)}
+                    division={divisionOf(form)}
+                    value={roleChoice || (form.staff_role?.division === divisionOf(form) ? form.staff_role : null)}
+                    preferAccess={form.role}
+                    onChange={(role, meta) => { setRoleChoice(role); if (!meta?.auto) setRoleTouched(true) }}
+                  />
+                : <p className="py-1.5 text-sm text-gray-800">{roleName}</p>
             }
           </Field>
 
@@ -430,7 +432,7 @@ export default function UserDetailPage() {
           profile={form}
           preset={movingLogin}
           onClose={() => setMovingLogin(null)}
-          onDone={next => setForm(prev => ({ ...prev, ...next }))}
+          onDone={next => setForm(prev => ({ ...prev, ...next, staff_role: null, staff_role_id: null }))}
         />
       )}
 

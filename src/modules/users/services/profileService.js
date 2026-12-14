@@ -138,7 +138,7 @@ export async function denyPasswordRequest(requestId, profileId) {
 export async function fetchProfiles(activeOnly = true, page = 0, search = '', { leadersOnly = false } = {}) {
   let q = supabase
     .from('profiles')
-    .select('*', { count: 'exact' })
+    .select('*, staff_role:staff_role_id (name)', { count: 'exact' })
     .order('full_name')
     .range(page * pageSize(), (page + 1) * pageSize() - 1)
 
@@ -173,7 +173,7 @@ export async function fetchAllProfiles() {
 export async function fetchProfile(id) {
   const { data, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select('*, staff_role:staff_role_id (id, name, access, division)')
     .eq('id', id)
     .maybeSingle()
 
@@ -185,6 +185,14 @@ export async function fetchProfile(id) {
 export async function createProfile(profile) {
   const { error } = await supabase.from('profiles').insert([profile])
   if (error) throw error
+}
+
+// The profile id behind a just-created login (create-user returns the login id).
+export async function fetchProfileIdForLogin(authUserId) {
+  if (!authUserId) return null
+  const { data, error } = await supabase.from('profiles').select('id').eq('auth_user_id', authUserId).maybeSingle()
+  if (error) throw error
+  return data?.id ?? null
 }
 
 // Puts a just-created login in a division (create-user always makes Plumbing).

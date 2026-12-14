@@ -19,14 +19,14 @@ function shortDay(dateStr) {
 
 const time = iso => new Date(iso).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })
 
-export function RolePill({ role }) {
+export function RolePill({ role, name }) {
   const admin = role === 'admin'
   return (
     <span
       className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap"
       style={admin ? { background: HOLDINGS.black, color: '#ffffff' } : { background: '#ecf8fe', color: '#0a70a5' }}
     >
-      {admin ? 'Holdings Admin' : roleLabel(role === 'technician' ? 'driver' : role)}
+      {name || (admin ? 'Holdings Admin' : roleLabel(role === 'technician' ? 'driver' : role))}
     </span>
   )
 }
@@ -75,7 +75,7 @@ export default function StaffCard({ person, onClick }) {
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-bold text-gray-900 truncate">{person.full_name}</span>
           <span className="flex flex-wrap items-center gap-1.5 mt-0.5">
-            <RolePill role={person.role} />
+            <RolePill role={person.role} name={person.staff_role?.name} />
             {person.is_active === false && <span className="text-[11px] font-bold text-gray-900">Inactive</span>}
           </span>
         </span>

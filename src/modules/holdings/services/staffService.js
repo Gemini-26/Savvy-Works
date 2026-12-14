@@ -7,6 +7,8 @@ import { supabase } from '../../../lib/supabase'
 // (Users › New User / Department & Login). fetchMyStaffSummary gives one
 // person the same figures about themselves (their own card on Home/Dashboard).
 
+const STAFF_COLUMNS = 'id, full_name, role, phone, email, avatar_url, color, is_active, created_at, staff_role_id, staff_role:staff_role_id (id, name, access)'
+
 function check(error) {
   if (error) throw error
 }
@@ -36,7 +38,7 @@ export const hours = h => (h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1)} h`)
 export async function fetchHoldingsStaff() {
   const { data: people, error } = await supabase
     .from('profiles')
-    .select('id, full_name, role, phone, email, avatar_url, color, is_active, created_at')
+    .select(STAFF_COLUMNS)
     .eq('division', 'holdings')
     .order('full_name')
   check(error)
@@ -48,7 +50,7 @@ export async function fetchMyStaffSummary(profileId) {
   if (!profileId) return null
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, role, phone, email, avatar_url, color, is_active, created_at')
+    .select(STAFF_COLUMNS)
     .eq('id', profileId)
     .maybeSingle()
   check(error)
@@ -135,3 +137,4 @@ export async function fetchTrailerMoves(fromDay, toDay) {
   }
   return rows
 }
+
