@@ -108,3 +108,30 @@ async function withWorkFigures(list) {
     }
   })
 }
+
+// ── Trailer moves for the manager's graphs ──────────────────
+// Every move a person made between two days (inclusive, local dates
+// "YYYY-MM-DD"): a new site, client or status, as logged by the database
+// trigger on holdings_trailers. Oldest first.
+export async function fetchTrailerMoves(fromDay, toDay) {
+  const from = new Date(`${fromDay}T00:00:00`)
+  const to = new Date(`${toDay}T00:00:00`)
+  to.setDate(to.getDate() + 1)
+  const rows = []
+  const PAGE = 1000
+  for (let start = 0; ; start += PAGE) {
+    const { data, error } = await supabase
+      .from('holdings_trailer_events')
+      .select('id, trailer_id, kind, from_label, to_label, from_location, to_location, from_status, to_status, done_by, done_by_name, created_at, trailer:holdings_trailers(serial_no, label, status)')
+      .not('done_by', 'is', null)
+      .neq('kind', 'created')
+      .gte('created_at', from.toISOString())
+      .lt('created_at', to.toISOString())
+      .order('created_at', { ascending: true })
+      .range(start, start + PAGE - 1)
+    check(error)
+    rows.push(...(data || []))
+    if (!data || data.length < PAGE) break
+  }
+  return rows
+}

@@ -7,6 +7,7 @@ import { formatDay } from '../fleet'
 import Avatar from '../../../shared/components/Avatar'
 import { HOLDINGS } from '../../../shared/division'
 import StaffCard, { RolePill, ClockLine } from '../components/StaffCard'
+import TrailerMovesPanel from '../components/TrailerMovesPanel'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -170,6 +171,10 @@ export default function HoldingsStaffPage() {
             <Clock size={14} className="shrink-0 mt-0.5" />
             Hours count from Monday, using the clock-in button. Checks are the weekly trailer checks done in the app. Moved counts the trailers each person moved to a new site, client or status this week.
           </p>
+
+          <div className="pt-2">
+            <TrailerMovesPanel staff={staff} />
+          </div>
         </>
       )}
 
