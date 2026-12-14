@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../../lib/supabase'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
+import { plannerPeople } from '../plannerPeople'
 import Avatar from '../../../shared/components/Avatar'
 import {
   createAppointment,
@@ -41,7 +42,8 @@ export default function AppointmentModal({
   presetTechId = null,
 }) {
   const isEdit = !!appointment
-  const { profiles } = useProfiles()
+  const { profiles: allProfiles } = useProfiles()
+  const profiles = plannerPeople(allProfiles)
   const [jobs,     setJobs]     = useState([])
   const [saving,   setSaving]   = useState(false)
   const [deleting, setDeleting] = useState(false)

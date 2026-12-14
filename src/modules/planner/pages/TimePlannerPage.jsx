@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import Avatar from '../../../shared/components/Avatar'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
+import { plannerPeople } from '../plannerPeople'
 import { useRefreshOnFocus } from '../../../shared/hooks/useRefreshOnFocus'
 import { fetchAppointmentsForDay } from '../services/appointmentService'
 import AppointmentModal from '../components/AppointmentModal'
@@ -173,7 +174,8 @@ export default function TimePlannerPage() {
   const [modal,         setModal]         = useState(null)  // null | { mode, appt?, techId?, startHour? }
   const [preview,       setPreview]       = useState(null)  // null | appointment being previewed
   const [updatedAt,     setUpdatedAt]     = useState(null)
-  const { profiles }                      = useProfiles()
+  const { profiles: allProfiles }         = useProfiles()
+  const profiles                          = plannerPeople(allProfiles)
   const scrollRef                         = useRef(null)
   const reqRef                            = useRef(0)       // latest request id — stale responses are dropped
   const busyRef                           = useRef(false)
