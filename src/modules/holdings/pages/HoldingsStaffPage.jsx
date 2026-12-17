@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Search, Phone, Mail, Clock, ClipboardCheck, AlertTriangle, ChevronRight } from 'lucide-react'
+import { Search, UserPlus, Phone, Mail, Clock, ClipboardCheck, AlertTriangle, ChevronRight } from 'lucide-react'
 import { fetchHoldingsStaff, hours } from '../services/staffService'
 import { fetchStaffRoles } from '../../../shared/services/staffRolesService'
 import { Sheet, ErrorNote, Loading, StatCard, inputCls } from '../components/ui'
@@ -10,6 +10,7 @@ import { HOLDINGS } from '../../../shared/division'
 import StaffCard, { RolePill, ClockLine } from '../components/StaffCard'
 import TrailerMovesPanel from '../components/TrailerMovesPanel'
 import StaffRolePicker from '../components/StaffRolePicker'
+import AddStaffSheet from '../components/AddStaffSheet'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -88,7 +89,7 @@ function StaffSheet({ person, onClose, me, roles, onRolesChange, onChanged }) {
       </div>
 
       <p className="text-xs text-gray-500">
-        New logins, passwords and moving people between Plumbing and Holdings are done by the Plumbing admins
+        Passwords and moving people between Plumbing and Holdings are done by the Plumbing admins
         (Users › Department &amp; Login).
       </p>
     </Sheet>
@@ -106,9 +107,14 @@ export default function HoldingsStaffPage({ profile }) {
   const [open, setOpen] = useState(null)
   // Holdings roles for the role picker; null while loading (picker hidden).
   const [roles, setRoles] = useState(null)
+  const [addingStaff, setAddingStaff] = useState(false)
+
+  function loadStaff() {
+    fetchHoldingsStaff().then(setStaff).catch(err => setError(err.message || 'Could not load your staff.'))
+  }
 
   useEffect(() => {
-    fetchHoldingsStaff().then(setStaff).catch(err => setError(err.message || 'Could not load your staff.'))
+    loadStaff()
     fetchStaffRoles('holdings').then(setRoles).catch(() => setRoles(null))
   }, [])
 
@@ -136,9 +142,21 @@ export default function HoldingsStaffPage({ profile }) {
 
   return (
     <div className="p-4 lg:p-8 space-y-4">
-      <div>
-        <h1 className="text-2xl font-black text-gray-900">My staff</h1>
-        <p className="text-sm text-gray-500">Everyone who works in Savvy Holdings</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black text-gray-900">My staff</h1>
+          <p className="text-sm text-gray-500">Everyone who works in Savvy Holdings</p>
+        </div>
+        {roles && (
+          <button
+            type="button"
+            onClick={() => setAddingStaff(true)}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white"
+            style={{ background: HOLDINGS.blue }}
+          >
+            <UserPlus size={16} /> Add staff
+          </button>
+        )}
       </div>
 
       <ErrorNote>{error}</ErrorNote>
@@ -196,6 +214,15 @@ export default function HoldingsStaffPage({ profile }) {
             <TrailerMovesPanel staff={staff} />
           </div>
         </>
+      )}
+
+      {addingStaff && (
+        <AddStaffSheet
+          roles={roles}
+          onRolesChange={setRoles}
+          onClose={() => setAddingStaff(false)}
+          onCreated={loadStaff}
+        />
       )}
 
       {open && (

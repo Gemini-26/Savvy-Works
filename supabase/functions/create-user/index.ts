@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
     // Only admins may create new users
     const { data: callerProfile, error: callerProfileError } = await adminClient
       .from('profiles')
-      .select('id, company_id, role, full_name')
+      .select('id, company_id, role, full_name, division')
       .eq('auth_user_id', caller.id)
       .maybeSingle()
 
@@ -126,9 +126,24 @@ Deno.serve(async (req) => {
       })
     }
 
+    // A Holdings admin (Holdings › My staff) may only add Savvy Holdings logins,
+    // as Driver or Holdings Admin, and never convert Plumbing team members.
+    if (callerProfile.division === 'holdings') {
+      if ((division !== undefined && division !== 'holdings') || former_team_member_id) {
+        return new Response(JSON.stringify({ error: 'Holdings admins can only add Savvy Holdings logins.' }), {
+          status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+      if (!['driver', 'admin'].includes(role)) {
+        return new Response(JSON.stringify({ error: 'Pick a Holdings role (Driver or Holdings Admin access).' }), {
+          status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+    }
+
     // Drivers are Savvy Holdings only (the database refuses a Plumbing driver).
     const allowedRoles = ['admin', 'manager', 'technician', 'viewer', 'driver']
-    const newDivision = division ?? (role === 'driver' ? 'holdings' : 'plumbing')
+    const newDivision = callerProfile.division === 'holdings' ? 'holdings' : (division ?? (role === 'driver' ? 'holdings' : 'plumbing'))
     if (!['plumbing', 'holdings'].includes(newDivision) || (role === 'driver' && newDivision !== 'holdings')) {
       return new Response(JSON.stringify({ error: 'Drivers can only be in Savvy Holdings.' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
