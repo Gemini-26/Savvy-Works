@@ -150,7 +150,7 @@ export default function Layout() {
   const activeItem = openMenu ? NAV.find(n => n.label === openMenu) : null
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen plumbing-fade flex flex-col">
 
       {/* ══════════════════════════════════════════════════════════
           STICKY HEADER

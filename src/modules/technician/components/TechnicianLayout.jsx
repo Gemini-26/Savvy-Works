@@ -28,7 +28,7 @@ export default function TechnicianLayout({ profile }) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen plumbing-fade flex flex-col">
       {/* pt-safe / pb-safe: room for the phone's status bar and its back /
           home / menu buttons, which the app draws behind (see index.css). */}
       <header className="sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-3 pt-safe-3 flex items-center justify-between">

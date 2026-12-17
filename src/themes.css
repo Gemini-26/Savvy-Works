@@ -279,3 +279,35 @@
   --color-indigo-500:  var(--color-blue-500);
   --color-indigo-600:  var(--color-blue-600);
 }
+
+
+/* ═══ 6. PLUMBING FADED BACKGROUND ══════════════════════════════════════════
+   The Plumbing app's screens sit on a soft fade, the way the Holdings side
+   carries its login page's fade into the app. The three Plumbing layouts
+   (Layout, TechnicianLayout, TeamMemberLayout) put .plumbing-fade on their
+   outer box. The fade is pinned to the screen (a fixed layer behind the
+   content), so long pages scroll over it instead of stretching it.
+   Daylight uses the login page's own pale red → grey; each theme has its own. */
+.plumbing-fade {
+  --plumbing-fade: linear-gradient(135deg, #fbd5d5 0%, #fde9e9 30%, #f8f8fa 65%, #e8eaef 100%);
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+.plumbing-fade::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--plumbing-fade);
+}
+:root[data-theme="savvy"] .plumbing-fade {
+  --plumbing-fade: linear-gradient(160deg, #000000 0%, #0a0a0a 50%, #3d0b0b 100%);
+}
+:root[data-theme="midnight"] .plumbing-fade {
+  --plumbing-fade: linear-gradient(160deg, #070d18 0%, #0c1424 50%, #10294d 100%);
+}
+:root[data-theme="forest"] .plumbing-fade {
+  --plumbing-fade: linear-gradient(135deg, #e3efe6 0%, #eef3ec 30%, #f3f5f0 65%, #e8ebe1 100%);
+}
