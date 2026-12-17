@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, ShieldAlert } from 'lucide-react'
-import { fetchTrailers, fetchClients, fetchRecentInspections } from '../services/fleetService'
+import { ChevronRight, ShieldAlert, FilePen } from 'lucide-react'
+import { fetchTrailers, fetchClients, fetchRecentInspections, fetchChangeLog } from '../services/fleetService'
+import ChangeLogList from '../components/ChangeLogList'
 import { checkStatus, inspectionProblems, CHECK_EVERY_DAYS, formatDay } from '../fleet'
 import { StatCard, Loading, ErrorNote } from '../components/ui'
 import { HOLDINGS } from '../../../shared/division'
@@ -16,6 +17,13 @@ function greeting(now = new Date()) {
 export default function HoldingsDashboardPage({ profile }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [toCheck, setToCheck] = useState([])
+
+  // Drivers' changes to trailer / client details the manager hasn't seen.
+  const loadChanges = useCallback(() => {
+    fetchChangeLog({ toReview: true, limit: 100 }).then(setToCheck).catch(() => {})
+  }, [])
+  useEffect(() => { loadChanges() }, [loadChanges])
 
   useEffect(() => {
     Promise.all([fetchTrailers(), fetchClients(), fetchRecentInspections(CHECK_EVERY_DAYS)])
@@ -67,6 +75,21 @@ export default function HoldingsDashboardPage({ profile }) {
       <div className="max-w-md">
         <MyStaffCard profile={profile} />
       </div>
+
+      {toCheck.length > 0 && (
+        <section className="rounded-2xl border-2 bg-white p-4 space-y-3" style={{ borderColor: HOLDINGS.blue }}>
+          <div className="flex items-center gap-2">
+            <span className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: HOLDINGS.blue, color: '#ffffff' }}>
+              <FilePen size={18} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-gray-900">Changes by drivers to check ({toCheck.length})</h2>
+              <p className="text-xs text-gray-500">Trailer and client details drivers changed. Already saved; mark each one seen once you've looked.</p>
+            </div>
+          </div>
+          <ChangeLogList entries={toCheck} isManager showWhat onChanged={loadChanges} />
+        </section>
+      )}
 
       <ErrorNote>{error}</ErrorNote>
       {!stats && !error && <Loading />}

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ClipboardCheck, Truck, Pencil, MapPin, ChevronRight, History, AlertTriangle } from 'lucide-react'
-import { fetchTrailer, fetchInspections, fetchTrailerEvents } from '../services/fleetService'
+import { ArrowLeft, ClipboardCheck, Truck, Pencil, MapPin, ChevronRight, History, AlertTriangle, Building2, FilePen } from 'lucide-react'
+import { fetchTrailer, fetchInspections, fetchTrailerEvents, fetchChangeLog, fetchClient } from '../services/fleetService'
+import { isPending } from '../changeLog'
+import ChangeLogList from '../components/ChangeLogList'
+import ClientSheet from '../components/ClientSheet'
 import { checkStatus, describeLocation, trailerName, inspectionProblems, formatDay, STATUSES } from '../fleet'
 import { StatusPill, CheckPill, PrimaryButton, DarkButton, Loading, ErrorNote, SuccessNote } from '../components/ui'
 import MoveTrailerSheet from '../components/MoveTrailerSheet'
@@ -26,7 +29,9 @@ function describeEvent(e) {
 }
 
 // One trailer: its numbers, where it is, its last check and its history.
-// Drivers and managers both use this; managers can also edit the details.
+// Drivers and managers both use this. Both can edit the details (drivers
+// the numbers, type, size, notes and the client's contact details); every
+// change is logged and the manager sees drivers' changes highlighted.
 export default function HoldingsTrailerPage({ profile }) {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -35,18 +40,27 @@ export default function HoldingsTrailerPage({ profile }) {
   const [trailer, setTrailer] = useState(null)
   const [checks, setChecks] = useState([])
   const [events, setEvents] = useState([])
+  const [changes, setChanges] = useState([])
+  const [client, setClient] = useState(null)
+  const [editingClient, setEditingClient] = useState(false)
   const [error, setError] = useState('')
   const [moving, setMoving] = useState(false)
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState(location.state?.notice || '')
 
   const load = useCallback(() => {
-    Promise.all([fetchTrailer(id), fetchInspections(id), fetchTrailerEvents(id)])
-      .then(([t, c, e]) => {
+    Promise.all([fetchTrailer(id), fetchInspections(id), fetchTrailerEvents(id), fetchChangeLog({ trailerId: id })])
+      .then(async ([t, c, e, log]) => {
         if (!t) setError('Trailer not found.')
+        // Changes to its client show here too (drivers have no client page).
+        const [cl, clientLog] = t?.client_id
+          ? await Promise.all([fetchClient(t.client_id), fetchChangeLog({ clientId: t.client_id, limit: 20 })])
+          : [null, []]
         setTrailer(t)
         setChecks(c)
         setEvents(e)
+        setClient(cl)
+        setChanges([...log, ...clientLog].sort((a, b) => b.created_at.localeCompare(a.created_at)))
       })
       .catch(err => setError(err.message || 'Could not load the trailer.'))
   }, [id])
@@ -57,6 +71,7 @@ export default function HoldingsTrailerPage({ profile }) {
   if (!trailer) return <Loading />
 
   const status = checkStatus(trailer)
+  const pendingChanges = changes.filter(isPending).length
   const problems = inspectionProblems(trailer.last_present, trailer.last_condition)
 
   return (
@@ -66,6 +81,13 @@ export default function HoldingsTrailerPage({ profile }) {
       </button>
 
       <SuccessNote>{notice}</SuccessNote>
+
+      {isManager && pendingChanges > 0 && (
+        <a href="#changes" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold" style={{ background: HOLDINGS.blue, color: '#ffffff' }}>
+          <FilePen size={16} /> {pendingChanges} change{pendingChanges === 1 ? '' : 's'} by drivers to check
+          <ChevronRight size={16} className="ml-auto" />
+        </a>
+      )}
 
       {/* Header */}
       <section className="rounded-2xl p-4 space-y-3" style={{ background: HOLDINGS.black }}>
@@ -98,11 +120,16 @@ export default function HoldingsTrailerPage({ profile }) {
           <Truck size={18} /> Move trailer
         </DarkButton>
       </div>
-      {isManager && (
-        <button type="button" onClick={() => setEditing(true)} className="w-full flex items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white py-2.5 text-sm font-semibold text-gray-800">
+      <div className={`grid gap-2 ${!isManager && client ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <button type="button" onClick={() => setEditing(true)} className="flex items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white py-2.5 text-sm font-semibold text-gray-800">
           <Pencil size={15} /> Edit trailer details
         </button>
-      )}
+        {!isManager && client && (
+          <button type="button" onClick={() => setEditingClient(true)} className="flex items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white py-2.5 text-sm font-semibold text-gray-800">
+            <Building2 size={15} /> Edit client details
+          </button>
+        )}
+      </div>
 
       {/* Numbers */}
       <section className="bg-white rounded-2xl border border-gray-200 p-4 grid grid-cols-2 gap-x-4 gap-y-3">
@@ -122,6 +149,11 @@ export default function HoldingsTrailerPage({ profile }) {
               : 'Not linked to a client'}
           />
         </div>
+        {!isManager && client && (client.contact_name || client.phone || client.email) && (
+          <div className="col-span-2">
+            <Detail label="Client contact" value={[client.contact_name, client.phone, client.email].filter(Boolean).join(' · ')} />
+          </div>
+        )}
         {trailer.notes && <div className="col-span-2"><Detail label="Notes" value={trailer.notes} /></div>}
       </section>
 
@@ -175,11 +207,18 @@ export default function HoldingsTrailerPage({ profile }) {
           {events.map(e => (
             <div key={e.id} className="text-xs">
               <p className="font-semibold text-gray-800">{describeEvent(e)}</p>
+              {e.note && <p className="text-gray-600 italic">{e.note}</p>}
               <p className="text-gray-500">{new Date(e.created_at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' })} · {e.done_by_name || 'System'}</p>
             </div>
           ))}
         </section>
       )}
+
+      <section id="changes" className="bg-white rounded-2xl border border-gray-200 p-4 space-y-2 scroll-mt-20">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900"><FilePen size={15} /> Changes to the details</h2>
+        <p className="text-xs text-gray-500">Who changed what on this trailer{client ? ' and its client' : ''}.{isManager ? ' Changes by drivers are highlighted until you mark them seen.' : ''}</p>
+        <ChangeLogList entries={changes} isManager={isManager} onChanged={load} empty="Nobody has changed the details in the app yet." />
+      </section>
 
       {moving && (
         <MoveTrailerSheet
@@ -191,8 +230,17 @@ export default function HoldingsTrailerPage({ profile }) {
       {editing && (
         <TrailerFormSheet
           trailer={trailer}
+          driver={!isManager}
           onClose={() => setEditing(false)}
-          onSaved={() => { setEditing(false); setNotice('Trailer saved.'); load() }}
+          onSaved={() => { setEditing(false); setNotice(isManager ? 'Trailer saved.' : 'Trailer saved. The Holdings Admin can see what you changed.'); load() }}
+        />
+      )}
+      {editingClient && client && (
+        <ClientSheet
+          client={client}
+          driver
+          onClose={() => setEditingClient(false)}
+          onSaved={() => { setEditingClient(false); setNotice('Client saved. The Holdings Admin can see what you changed.'); load() }}
         />
       )}
     </div>

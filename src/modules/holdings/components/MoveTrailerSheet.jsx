@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
+import { ArrowDown } from 'lucide-react'
 import { fetchClients, moveTrailer, resolveClientChoice } from '../services/fleetService'
 import { STATUSES } from '../fleet'
 import { Sheet, Field, inputCls, PrimaryButton, ErrorNote } from './ui'
 import TrailerClientFields from './TrailerClientFields'
 
 // Move a trailer: to a client's site, back to the property ("40"), the
-// impound or the workshop. Drivers and managers can both do this; the
-// database logs every move.
+// impound or the workshop. The driver says where it was moved FROM (filled
+// in from the register, change it if the register was wrong) and TO.
+// Drivers and managers can both do this; the database logs every move.
 export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
   const [clients, setClients] = useState([])
   const [form, setForm] = useState({
     status: trailer.status || 'deployed',
     client_id: trailer.client_id || '',
     label: trailer.label || '',
-    location: trailer.location || '',
+    moved_from: trailer.location || '',
+    moved_to: '',
     new_client_name: '',
   })
   const [saving, setSaving] = useState(false)
@@ -28,7 +31,7 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
       ...f,
       status,
       // Back at the property: no client, and the usual "40" site.
-      ...(status === 'vacant' ? { client_id: '', label: '', location: f.location && f.location !== trailer.location ? f.location : '40' } : {}),
+      ...(status === 'vacant' ? { client_id: '', label: '', moved_to: f.moved_to.trim() ? f.moved_to : '40' } : {}),
     }))
   }
 
@@ -37,8 +40,12 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
       setError('Say which client the trailer is with.')
       return
     }
-    if (!form.location.trim()) {
-      setError('Say where the trailer is now.')
+    if (!form.moved_from.trim()) {
+      setError('Say where the trailer was moved from.')
+      return
+    }
+    if (!form.moved_to.trim()) {
+      setError('Say where the trailer was moved to.')
       return
     }
     setSaving(true)
@@ -49,7 +56,8 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
         status: form.status,
         client_id,
         label: form.label.trim() || null,
-        location: form.location.trim(),
+        moved_from: form.moved_from.trim(),
+        moved_to: form.moved_to.trim(),
       })
       onMoved?.()
     } catch (err) {
@@ -90,9 +98,15 @@ export default function MoveTrailerSheet({ trailer, onClose, onMoved }) {
         </>
       )}
 
-      <Field label="Location" hint='Road or site. "40" is the Savvy property.'>
-        <input value={form.location} onChange={e => set('location', e.target.value)} className={inputCls} placeholder="e.g. Witkoppen Rd" />
-      </Field>
+      <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-3">
+        <Field label="Moved from" hint="Where you picked it up. Filled in from the register: change it if it was somewhere else.">
+          <input value={form.moved_from} onChange={e => set('moved_from', e.target.value)} className={inputCls} placeholder="e.g. Main Rd" />
+        </Field>
+        <div className="flex justify-center text-gray-400" aria-hidden="true"><ArrowDown size={18} /></div>
+        <Field label="Moved to" hint='Road or site where it is now. "40" is the Savvy property.'>
+          <input value={form.moved_to} onChange={e => set('moved_to', e.target.value)} className={inputCls} placeholder="e.g. Witkoppen Rd" />
+        </Field>
+      </div>
 
       <ErrorNote>{error}</ErrorNote>
     </Sheet>

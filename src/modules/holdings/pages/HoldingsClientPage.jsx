@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ShieldCheck, ShieldOff, Pencil, Phone, Mail, User, MapPin, ChevronRight, Tag, Search } from 'lucide-react'
-import { fetchClient, fetchClientTrailers, fetchClients, updateTrailer, resolveClientChoice } from '../services/fleetService'
+import { ArrowLeft, ShieldCheck, ShieldOff, Pencil, Phone, Mail, User, MapPin, ChevronRight, Tag, Search, FilePen } from 'lucide-react'
+import { fetchClient, fetchClientTrailers, fetchClients, updateTrailer, resolveClientChoice, fetchChangeLog } from '../services/fleetService'
+import { isPending } from '../changeLog'
+import ChangeLogList from '../components/ChangeLogList'
 import { checkStatus, describeLocation, trailerName, trailerIds, ownClientNameFromLabel, matchesSearch } from '../fleet'
 import { Sheet, PrimaryButton, ErrorNote, Loading, StatCard, StatusPill, CheckPill, inputCls } from '../components/ui'
 import ClientSheet from '../components/ClientSheet'
@@ -86,13 +88,15 @@ export default function HoldingsClientPage() {
   const [term, setTerm] = useState('')
   const [editingClient, setEditingClient] = useState(false)
   const [editingTrailer, setEditingTrailer] = useState(null)
+  const [changes, setChanges] = useState([])
 
   const load = useCallback(() => {
-    Promise.all([fetchClient(id), fetchClientTrailers(id)])
-      .then(([c, t]) => {
+    Promise.all([fetchClient(id), fetchClientTrailers(id), fetchChangeLog({ clientId: id })])
+      .then(([c, t, log]) => {
         if (!c) throw new Error('This client was not found.')
         setClient(c)
         setTrailers(t.sort(byName))
+        setChanges(log)
       })
       .catch(err => setError(err.message || 'Could not load the client.'))
   }, [id])
@@ -101,6 +105,7 @@ export default function HoldingsClientPage() {
   const shown = useMemo(() => (trailers || []).filter(t => matchesSearch(t, term)), [trailers, term])
   const due = (trailers || []).filter(t => checkStatus(t).due).length
   const issues = (trailers || []).filter(t => (t.last_issues_count || 0) > 0).length
+  const pendingChanges = changes.filter(isPending).length
 
   if (error) return <div className="p-4 lg:p-8"><ErrorNote>{error}</ErrorNote></div>
   if (!client || !trailers) return <Loading />
@@ -136,6 +141,13 @@ export default function HoldingsClientPage() {
         )}
         {client.notes && <p className="mt-3 text-xs text-gray-400">{client.notes}</p>}
       </div>
+
+      {pendingChanges > 0 && (
+        <a href="#changes" className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold" style={{ background: HOLDINGS.blue, color: '#ffffff' }}>
+          <FilePen size={16} /> A driver changed this client's details: {pendingChanges} change{pendingChanges === 1 ? '' : 's'} to check
+          <ChevronRight size={16} className="ml-auto shrink-0" />
+        </a>
+      )}
 
       <div className="grid grid-cols-3 gap-3">
         <StatCard label="Trailers" value={trailers.length} dark />
@@ -196,6 +208,14 @@ export default function HoldingsClientPage() {
         ))}
         {trailers.length > 0 && shown.length === 0 && <p className="p-4 text-center text-sm text-gray-500">No trailers match.</p>}
       </div>
+
+      {changes.length > 0 && (
+        <section id="changes" className="bg-white rounded-2xl border border-gray-200 p-4 space-y-2 scroll-mt-20">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900"><FilePen size={15} /> Changes to the details</h2>
+          <p className="text-xs text-gray-500">Who changed what on this client. Changes by drivers are highlighted until you mark them seen.</p>
+          <ChangeLogList entries={changes} isManager onChanged={load} />
+        </section>
+      )}
 
       {editingClient && (
         <ClientSheet client={client} onClose={() => setEditingClient(false)} onSaved={() => { setEditingClient(false); load() }} />
