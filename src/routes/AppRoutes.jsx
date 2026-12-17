@@ -44,6 +44,7 @@ import HoldingsRepairsPage from '../modules/holdings/pages/HoldingsRepairsPage'
 import HoldingsTrailerPage from '../modules/holdings/pages/HoldingsTrailerPage'
 import HoldingsInspectionPage from '../modules/holdings/pages/HoldingsInspectionPage'
 import HoldingsCheckDetailPage from '../modules/holdings/pages/HoldingsCheckDetailPage'
+import HoldingsChecklistPage from '../modules/holdings/pages/HoldingsChecklistPage'
 import { divisionOf, readLoginAttempt, clearLoginAttempt, endWrongDivisionSession, saveLoginTab } from '../shared/division'
 import { setForcedTheme } from '../shared/utils/theme'
 
@@ -174,6 +175,7 @@ export default function AppRoutes({ session }) {
             <Route path="clients/:id" element={<HoldingsClientPage profile={profile} />} />
             <Route path="staff" element={<HoldingsStaffPage profile={profile} />} />
             <Route path="repairs" element={<HoldingsRepairsPage profile={profile} />} />
+            <Route path="checklist" element={<HoldingsChecklistPage />} />
             {holdingsTrailerRoutes}
             {holdingsProfileRoutes}
             <Route path="*" element={<Navigate to="/" replace />} />

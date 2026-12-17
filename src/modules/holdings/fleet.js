@@ -1,6 +1,8 @@
-// The Savvy Holdings trailer checklist, as on the drivers' old spreadsheet
-// ("SAVVY FLEET QUALITY CHECKLIST AND REGISTER 2025.xlsx"). Keys are stored
-// in holdings_trailer_inspections.present / .condition.
+// The Savvy Holdings trailer checklist. Since 2026-12-17 the Holdings Admin
+// edits it (table holdings_checklist_items, Checklist screen); the lists
+// below are the original spreadsheet questions, used only if that table
+// can't be read. Keys are stored in holdings_trailer_inspections.present /
+// .condition, so an item's key never changes.
 
 // "Is it there?" — Yes / No
 export const PRESENT_ITEMS = [
@@ -88,17 +90,62 @@ export function trailerIds(t) {
   ].filter(Boolean).join(' · ')
 }
 
+// ── Checklist items (holdings_checklist_items) ──────────────
+// Labels and order of every item ever on the checklist (hidden ones too, so
+// old checks still read properly). Filled from the defaults, then from the
+// database whenever the checklist is loaded (rememberChecklist).
+const known = new Map()
+;[...CONDITION_ITEMS, ...PRESENT_ITEMS].forEach((i, n) => { if (!known.has(i.key)) known.set(i.key, { label: i.label, order: n * 10 }) })
+
+export function rememberChecklist(items = []) {
+  for (const i of items) known.set(i.key, { label: i.label, order: i.sort_order ?? 0 })
+}
+
+const humanize = key => String(key).replace(/_\d+$/, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+
+export function checklistLabel(key) {
+  return known.get(key)?.label || humanize(key)
+}
+
+// Keys in checklist order (unknown ones last).
+export function sortKeys(keys) {
+  const order = k => known.get(k)?.order ?? 1e9
+  return [...keys].sort((a, b) => order(a) - order(b))
+}
+
+// The original list as checklist items, for when the table can't be read.
+export const DEFAULT_CHECKLIST = (() => {
+  const keys = []
+  for (const i of [...CONDITION_ITEMS, ...PRESENT_ITEMS]) if (!keys.includes(i.key)) keys.push(i.key)
+  return sortKeys(keys).map(key => ({
+    id: key, key, label: checklistLabel(key), is_active: true, sort_order: known.get(key).order,
+    asks_present: PRESENT_ITEMS.some(i => i.key === key),
+    asks_condition: CONDITION_ITEMS.some(i => i.key === key),
+  }))
+})()
+
+// The two parts of the form, from a list of checklist items.
+export function checklistParts(items) {
+  const active = items.filter(i => i.is_active !== false)
+  return {
+    present: active.filter(i => i.asks_present),
+    condition: active.filter(i => i.asks_condition),
+  }
+}
+
 // The problems found in an inspection, for repair lists:
 // [{ key, label, kind: 'missing' | 'poor' | 'fair' }]
+// Reads every answer in the check, so items added later (or hidden since)
+// count too.
 export function inspectionProblems(present = {}, condition = {}, { includeFair = false } = {}) {
   const out = []
-  for (const item of PRESENT_ITEMS) {
-    if (present?.[item.key] === false) out.push({ key: `p-${item.key}`, label: `${item.label} missing`, kind: 'missing' })
+  for (const key of sortKeys(Object.keys(present || {}))) {
+    if (present[key] === false) out.push({ key: `p-${key}`, label: `${checklistLabel(key)} missing`, kind: 'missing' })
   }
-  for (const item of CONDITION_ITEMS) {
-    const v = condition?.[item.key]
-    if (v === 'poor') out.push({ key: `c-${item.key}`, label: `${item.label} poor`, kind: 'poor' })
-    else if (includeFair && v === 'fair') out.push({ key: `c-${item.key}`, label: `${item.label} fair`, kind: 'fair' })
+  for (const key of sortKeys(Object.keys(condition || {}))) {
+    const v = condition[key]
+    if (v === 'poor') out.push({ key: `c-${key}`, label: `${checklistLabel(key)} poor`, kind: 'poor' })
+    else if (includeFair && v === 'fair') out.push({ key: `c-${key}`, label: `${checklistLabel(key)} fair`, kind: 'fair' })
   }
   return out
 }

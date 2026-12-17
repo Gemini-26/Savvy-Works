@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Download, Search } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Plus, Download, Search, ListChecks } from 'lucide-react'
 import { fetchTrailers } from '../services/fleetService'
 import {
   checkStatus, describeLocation, trailerName, inspectionProblems, formatDay, matchesSearch,
-  PRESENT_ITEMS, CONDITION_ITEMS, RATINGS, STATUSES,
+  RATINGS, STATUSES, checklistParts,
 } from '../fleet'
+import useChecklist from '../useChecklist'
 import { StatusPill, CheckPill, TrailerCard, PrimaryButton, Loading, ErrorNote, inputCls } from '../components/ui'
 import TrailerFormSheet from '../components/TrailerFormSheet'
 import { HOLDINGS } from '../../../shared/division'
@@ -33,8 +34,10 @@ function applyFilter(list, filter) {
   }
 }
 
-// Same columns as the old spreadsheet, so it can still be opened in Excel.
-function exportCsv(trailers) {
+// Same columns as the old spreadsheet (with today's checklist items), so it
+// can still be opened in Excel.
+function exportCsv(trailers, checklistItems) {
+  const { present: PRESENT_ITEMS, condition: CONDITION_ITEMS } = checklistParts(checklistItems)
   const ratingLabel = v => RATINGS.find(r => r.value === v)?.label || ''
   const yesNo = v => (v === true ? 'Yes' : v === false ? 'No' : '')
   const head = [
@@ -72,6 +75,7 @@ export default function HoldingsRegisterPage() {
   const [error, setError] = useState('')
   const [term, setTerm] = useState('')
   const [adding, setAdding] = useState(false)
+  const checklist = useChecklist()
 
   const load = useCallback(() => {
     fetchTrailers({ includeInactive: true }).then(setTrailers).catch(err => setError(err.message || 'Could not load the trailers.'))
@@ -103,15 +107,21 @@ export default function HoldingsRegisterPage() {
             {clientName && <> · client: <b>{clientName}</b> <button type="button" className="text-blue-600 font-semibold" onClick={() => { const n = new URLSearchParams(params); n.delete('client'); setParams(n) }}>(show all)</button></>}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             disabled={!shown.length}
-            onClick={() => exportCsv(shown)}
+            onClick={() => exportCsv(shown, checklist.items)}
             className="flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-semibold text-gray-800 disabled:opacity-50"
           >
             <Download size={16} /> Excel
           </button>
+          <Link
+            to="/checklist"
+            className="flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+          >
+            <ListChecks size={16} /> Checklist
+          </Link>
           <PrimaryButton onClick={() => setAdding(true)} className="py-2.5"><Plus size={16} /> Add trailer</PrimaryButton>
         </div>
       </div>

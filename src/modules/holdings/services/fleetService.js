@@ -1,4 +1,5 @@
 import { supabase } from '../../../lib/supabase'
+import { rememberChecklist, DEFAULT_CHECKLIST } from '../fleet'
 
 // Savvy Holdings trailers, clients and inspections
 // (migration 20261207100000_holdings_fleet.sql). Who may do what is enforced
@@ -169,6 +170,43 @@ export async function clientIdForName(name) {
 export async function resolveClientChoice({ client_id, new_client_name }) {
   if (client_id === 'new') return new_client_name?.trim() ? clientIdForName(new_client_name) : null
   return client_id || null
+}
+
+// ── Checklist (migration 20261217100000) ────────────────────
+// The weekly check's questions, edited by the Holdings Admin. Hidden items
+// are returned too (is_active false) so old checks keep their labels.
+
+export async function fetchChecklist() {
+  const { data, error } = await supabase
+    .from('holdings_checklist_items')
+    .select('*')
+    .order('sort_order')
+    .order('created_at')
+  check(error)
+  if (!data?.length) return DEFAULT_CHECKLIST
+  rememberChecklist(data)
+  return data
+}
+
+const CHECKLIST_FIELDS = ['label', 'asks_present', 'asks_condition', 'is_active', 'sort_order']
+
+export async function saveChecklistItem(item) {
+  const fields = pick(item, CHECKLIST_FIELDS)
+  if (item.id) {
+    const { data, error } = await supabase.from('holdings_checklist_items').update(fields).eq('id', item.id).select('id')
+    check(error)
+    if (!data?.length) throw new Error('Nothing was saved. Only the Holdings Admin can change the checklist.')
+    return item.id
+  }
+  const { data, error } = await supabase.from('holdings_checklist_items').insert(fields).select('id').single()
+  check(error)
+  return data.id
+}
+
+// Swap two items' places in the list.
+export async function swapChecklistItems(a, b) {
+  await saveChecklistItem({ id: a.id, sort_order: b.sort_order })
+  await saveChecklistItem({ id: b.id, sort_order: a.sort_order })
 }
 
 // ── Change log (migration 20261217090000) ───────────────────

@@ -1,5 +1,5 @@
 import { Outlet, NavLink } from 'react-router-dom'
-import { LayoutDashboard, Truck, Building2, Users, Wrench, User, LogOut } from 'lucide-react'
+import { LayoutDashboard, Truck, Building2, Users, Wrench, User, LogOut, ListChecks } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import NotificationBell from '../../../shared/components/NotificationBell'
 import RefreshButton from '../../../shared/components/RefreshButton'
@@ -15,6 +15,9 @@ const NAV = [
   { to: '/clients',  label: 'Clients',   icon: Building2 },
   { to: '/staff',    label: 'My staff',  icon: Users },
   { to: '/repairs',  label: 'Repairs',   icon: Wrench },
+  // Computer sidebar only (the phone bar is full): on a phone it's the
+  // "Checklist" button on the Trailers page.
+  { to: '/checklist', label: 'Checklist', icon: ListChecks, sidebarOnly: true },
   { to: '/profile',  label: 'Profile',   icon: User },
 ]
 
@@ -112,7 +115,7 @@ export default function HoldingsAdminLayout({ profile }) {
 
       {/* Bottom bar (phone) */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-10 flex pb-safe-2" style={{ background: HOLDINGS.black, borderTop: '1px solid #1f2937' }}>
-        {NAV.map(({ to, label, icon: Icon, end }) => (
+        {NAV.filter(n => !n.sidebarOnly).map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}

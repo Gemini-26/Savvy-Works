@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Trash2 } from 'lucide-react'
 import { fetchInspection, deleteInspection } from '../services/fleetService'
-import { PRESENT_ITEMS, CONDITION_ITEMS, RATINGS, formatDay, describeLocation } from '../fleet'
+import { RATINGS, formatDay, describeLocation, checklistParts, checklistLabel, sortKeys } from '../fleet'
+import useChecklist from '../useChecklist'
 import { Loading, ErrorNote } from '../components/ui'
 import ConfirmDialog from '../../../shared/components/ConfirmDialog'
 import { HOLDINGS } from '../../../shared/division'
@@ -26,6 +27,7 @@ export default function HoldingsCheckDetailPage({ profile }) {
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const checklist = useChecklist()
 
   useEffect(() => {
     fetchInspection(checkId)
@@ -46,7 +48,15 @@ export default function HoldingsCheckDetailPage({ profile }) {
   }
 
   if (error) return <div className="p-4"><ErrorNote>{error}</ErrorNote></div>
-  if (!check) return <Loading />
+  if (!check || !checklist.loaded) return <Loading />
+
+  // What this check answered (even items hidden since), then any question on
+  // today's checklist it didn't have ("Not answered").
+  const rows = (answers, items) => sortKeys([...new Set([...Object.keys(answers || {}), ...items.map(i => i.key)])])
+    .map(key => ({ key, label: checklistLabel(key) }))
+  const parts = checklistParts(checklist.items)
+  const PRESENT_ITEMS = rows(check.present, parts.present)
+  const CONDITION_ITEMS = rows(check.condition, parts.condition)
 
   return (
     <div className="p-4 space-y-4">

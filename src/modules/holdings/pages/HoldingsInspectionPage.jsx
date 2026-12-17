@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Copy } from 'lucide-react'
 import { fetchTrailer, createInspection, currentPosition } from '../services/fleetService'
-import { PRESENT_ITEMS, CONDITION_ITEMS, RATINGS, trailerName, describeLocation, trailerIds, formatDay } from '../fleet'
+import { RATINGS, trailerName, describeLocation, trailerIds, formatDay, checklistParts } from '../fleet'
+import useChecklist from '../useChecklist'
 import { PrimaryButton, Loading, ErrorNote, inputCls } from '../components/ui'
 import { HOLDINGS } from '../../../shared/division'
 
@@ -34,7 +35,8 @@ function Choice({ options, value, onChange }) {
 
 const YES_NO = [{ value: true, label: 'Yes' }, { value: false, label: 'No' }]
 
-// The weekly trailer check, on the phone. Same questions as the spreadsheet.
+// The weekly trailer check, on the phone. The questions come from the
+// checklist the Holdings Admin keeps (Checklist screen).
 // Who, when and where are stamped by the database (and the phone's GPS).
 export default function HoldingsInspectionPage() {
   const { id } = useParams()
@@ -45,6 +47,8 @@ export default function HoldingsInspectionPage() {
   const [comment, setComment] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const checklist = useChecklist()
+  const { present: PRESENT_ITEMS, condition: CONDITION_ITEMS } = checklistParts(checklist.items)
 
   useEffect(() => {
     fetchTrailer(id).then(setTrailer).catch(err => setError(err.message || 'Could not load the trailer.'))
@@ -56,9 +60,11 @@ export default function HoldingsInspectionPage() {
   const total = PRESENT_ITEMS.length + CONDITION_ITEMS.length
 
   // Start from the last check's answers (then change what's different).
+  // Only items still on the checklist are copied.
   function copyLast() {
-    setPresent({ ...(trailer.last_present || {}) })
-    setCondition({ ...(trailer.last_condition || {}) })
+    const only = (answers, items) => Object.fromEntries(items.filter(i => answers?.[i.key] !== undefined).map(i => [i.key, answers[i.key]]))
+    setPresent(only(trailer.last_present, PRESENT_ITEMS))
+    setCondition(only(trailer.last_condition, CONDITION_ITEMS))
   }
 
   async function save() {
@@ -70,7 +76,9 @@ export default function HoldingsInspectionPage() {
     setError('')
     try {
       const where = await currentPosition()
-      await createInspection({ trailer_id: id, present, condition, comment, ...(where || {}) })
+      // Save only the answers to questions on today's checklist.
+      const keep = (answers, items) => Object.fromEntries(items.map(i => [i.key, answers[i.key]]))
+      await createInspection({ trailer_id: id, present: keep(present, PRESENT_ITEMS), condition: keep(condition, CONDITION_ITEMS), comment, ...(where || {}) })
       navigate(`/trailers/${id}`, { replace: true, state: { notice: 'Check saved. Thank you!' } })
     } catch (err) {
       setError(err.message || 'Could not save the check.')
@@ -78,7 +86,7 @@ export default function HoldingsInspectionPage() {
     }
   }
 
-  if (!trailer) return error ? <div className="p-4"><ErrorNote>{error}</ErrorNote></div> : <Loading />
+  if (!trailer || !checklist.loaded) return error ? <div className="p-4"><ErrorNote>{error}</ErrorNote></div> : <Loading />
 
   const hasLast = trailer.last_present && Object.keys(trailer.last_present).length > 0
 
