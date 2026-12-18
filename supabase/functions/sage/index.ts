@@ -1,11 +1,15 @@
 // Sage Business Cloud Accounting (South Africa) — "Send to Sage".
 //
 // The only place Savvy Works talks to Sage. Sage SA's API v2.0.0 wants the
-// API key as an `apikey` query parameter, the Sage login as HTTP Basic auth,
-// and `companyid` on every company call. Those come from function secrets:
-//   SAGE_API_KEY, SAGE_USERNAME, SAGE_PASSWORD   (required)
-//   SAGE_API_BASE                                 (optional, default below)
-// so the login never reaches a browser or phone.
+// API key as an `apikey` query parameter, a login, and `companyid` on every
+// company call. The login is either
+//   - Basic Auth: SAGE_USERNAME + SAGE_PASSWORD (the Sage *Accounting*
+//     password, not the Sage Account/MFA one), or
+//   - OAuth 2.0: once Sage issues SAGE_CLIENT_ID (+ SAGE_CLIENT_SECRET), an
+//     admin presses Connect Sage and the token lives in sage_oauth_tokens.
+//     When that token exists it wins over Basic Auth.
+// SAGE_API_KEY is always required; SAGE_API_BASE picks sandbox or live (see
+// ../_shared/sageOAuth.ts). None of it ever reaches a browser or phone.
 //
 // Every call needs a signed-in, active admin of the Civils & Plumbing
 // division. Actions (POST JSON { action, ... }):
@@ -15,6 +19,8 @@
 //   save_settings { ... }          which company / item or account / tax types
 //   send_invoice { invoiceId, allowDraft?, sageCustomerId?, createNewCustomer? }
 //   clear_stuck  { invoiceId }     forget a send that never finished
+//   oauth_start                    Sage's sign-in URL for Connect Sage
+//   oauth_disconnect               forget the saved Sage OAuth login
 //
 // Sage allows 100 requests a minute per company and locks the login for up to
 // an hour after 20 failed logins, so nothing here retries on its own.
@@ -22,8 +28,13 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   customerBody, invoiceBody, matchCustomer, describeSageFailure, PayloadError,
+  WAITING_FOR_SAGE, isBasicAuthRefusal, friendlyLogMessage, isWaitingForSage,
   type SageSettings, type SageCustomer,
 } from './payload.ts'
+import {
+  SAGE_API_BASE, SAGE_API_HOST, SAGE_IS_SANDBOX, SageAuthError,
+  bearerToken, buildAuthorizeUrl, disconnect, oauthConfigured, oauthStatus,
+} from '../_shared/sageOAuth.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,7 +44,6 @@ const corsHeaders = {
 const supabaseUrl    = Deno.env.get('SUPABASE_URL') ?? ''
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 
-const SAGE_API_BASE = (Deno.env.get('SAGE_API_BASE') || 'https://accounting.sageone.co.za/api/2.0.0').replace(/\/+$/, '')
 const SAGE_API_KEY  = Deno.env.get('SAGE_API_KEY') ?? ''
 const SAGE_USERNAME = Deno.env.get('SAGE_USERNAME') ?? ''
 const SAGE_PASSWORD = Deno.env.get('SAGE_PASSWORD') ?? ''
@@ -58,10 +68,14 @@ class HttpError extends Error {
   }
 }
 
-// A reply from Sage that was not 2xx.
+// A reply from Sage that was not 2xx. `code` marks the ones the screens treat
+// differently ('sage_waiting': Sage has not switched on our login yet).
 class SageError extends Error {
   status: number
-  constructor(status: number, message: string) { super(message); this.status = status }
+  code: string | null
+  constructor(status: number, message: string, code: string | null = null) {
+    super(message); this.status = status; this.code = code
+  }
 }
 
 // No reply at all (timeout / network): Sage may or may not have done it.
@@ -100,14 +114,7 @@ async function log(caller: Caller, action: string, ok: boolean, message: string,
 
 // ── Talking to Sage ─────────────────────────────────────────────────────────
 
-const secretsReady = () => !!(SAGE_API_KEY && SAGE_USERNAME && SAGE_PASSWORD)
-
-function requireSecrets() {
-  if (!secretsReady()) {
-    const missing = [!SAGE_API_KEY && 'SAGE_API_KEY', !SAGE_USERNAME && 'SAGE_USERNAME', !SAGE_PASSWORD && 'SAGE_PASSWORD'].filter(Boolean)
-    throw new HttpError(412, `Sage isn't connected yet: ${missing.join(', ')} still need to be saved in Supabase (Edge Functions › Secrets).`)
-  }
-}
+const basicReady = () => !!(SAGE_USERNAME && SAGE_PASSWORD)
 
 function basicAuth() {
   const bytes = new TextEncoder().encode(`${SAGE_USERNAME}:${SAGE_PASSWORD}`)
@@ -116,8 +123,27 @@ function basicAuth() {
   return 'Basic ' + btoa(bin)
 }
 
-async function sage(method: 'GET' | 'POST', path: string, opts: { companyId?: number, query?: Record<string, string | number>, body?: unknown } = {}) {
-  requireSecrets()
+// The Authorization header for one call: the OAuth token if an admin has
+// connected Sage that way, otherwise the Basic Auth login.
+async function authHeader(caller: Caller) {
+  if (!SAGE_API_KEY) {
+    throw new HttpError(412, "Sage isn't connected yet: SAGE_API_KEY still needs to be saved in Supabase (Edge Functions › Secrets).")
+  }
+  try {
+    const token = await bearerToken(db, caller.companyId)
+    if (token) return `Bearer ${token}`
+  } catch (e) {
+    if (e instanceof SageAuthError) throw new HttpError(412, e.message, { code: 'reconnect' })
+    throw e
+  }
+  if (basicReady()) return basicAuth()
+  if (oauthConfigured()) throw new HttpError(412, 'Sage is not connected yet: press Connect Sage in Settings › General Settings › Sage Accounting.', { code: 'reconnect' })
+  const missing = [!SAGE_USERNAME && 'SAGE_USERNAME', !SAGE_PASSWORD && 'SAGE_PASSWORD'].filter(Boolean)
+  throw new HttpError(412, `Sage isn't connected yet: ${missing.join(', ')} still need to be saved in Supabase (Edge Functions › Secrets).`)
+}
+
+async function sage(caller: Caller, method: 'GET' | 'POST', path: string, opts: { companyId?: number, query?: Record<string, string | number>, body?: unknown } = {}) {
+  const authorization = await authHeader(caller)
   const url = new URL(`${SAGE_API_BASE}/${path}`)
   url.searchParams.set('apikey', SAGE_API_KEY)
   if (opts.companyId) url.searchParams.set('companyid', String(opts.companyId))
@@ -127,7 +153,7 @@ async function sage(method: 'GET' | 'POST', path: string, opts: { companyId?: nu
   try {
     res = await fetch(url, {
       method,
-      headers: { Authorization: basicAuth(), 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { Authorization: authorization, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
       signal: AbortSignal.timeout(30_000),
     })
@@ -135,16 +161,22 @@ async function sage(method: 'GET' | 'POST', path: string, opts: { companyId?: nu
     throw new SageUnreachable(`Could not reach Sage (${(e as Error).name === 'TimeoutError' ? 'no answer in 30 seconds' : (e as Error).message}).`)
   }
   const text = await res.text()
-  if (!res.ok) throw new SageError(res.status, describeSageFailure(res.status, text))
+  if (!res.ok) {
+    if (authorization.startsWith('Basic ') && isBasicAuthRefusal(res.status, text)) {
+      console.warn('sage: Sage turned Basic Auth away for this login', res.status, text.slice(0, 300))
+      throw new SageError(res.status, WAITING_FOR_SAGE, 'sage_waiting')
+    }
+    throw new SageError(res.status, describeSageFailure(res.status, text))
+  }
   if (!text) return null
   try { return JSON.parse(text) } catch { throw new SageError(res.status, 'Sage answered with something that is not JSON.') }
 }
 
 // Sage list methods return at most 100 rows: page through with $top/$skip.
-async function listAll(path: string, companyId: number, maxPages = 10) {
+async function listAll(caller: Caller, path: string, companyId: number, maxPages = 10) {
   const rows: Record<string, unknown>[] = []
   for (let page = 0; page < maxPages; page++) {
-    const r = await sage('GET', path, { companyId, query: { $top: 100, $skip: page * 100, $orderby: 'ID' } })
+    const r = await sage(caller, 'GET', path, { companyId, query: { $top: 100, $skip: page * 100, $orderby: 'ID' } })
     const results = (r?.Results ?? []) as Record<string, unknown>[]
     rows.push(...results)
     const total = Number(r?.TotalResults ?? 0)
@@ -186,7 +218,7 @@ async function findOrCreateCustomer(caller: Caller, sageCompanyId: number, custo
 
   // A person picked one of several Sage customers with the same name/email.
   if (opts.sageCustomerId) {
-    const c = await sage('GET', `Customer/Get/${opts.sageCustomerId}`, { companyId: sageCompanyId })
+    const c = await sage(caller, 'GET', `Customer/Get/${opts.sageCustomerId}`, { companyId: sageCompanyId })
     if (!c?.ID) throw new HttpError(404, 'That Sage customer was not found.')
     await save(c.ID, c.Name ?? null, 'manual')
     await log(caller, 'match_customer', true, `Linked ${customer.customer_name} to Sage customer ${c.Name} (ID ${c.ID}), chosen by hand.`, { customerId })
@@ -194,7 +226,7 @@ async function findOrCreateCustomer(caller: Caller, sageCompanyId: number, custo
   }
 
   if (!opts.createNew) {
-    const { rows, complete } = await listAll('Customer/Get', sageCompanyId, 20)
+    const { rows, complete } = await listAll(caller, 'Customer/Get', sageCompanyId, 20)
     const found = matchCustomer(customer as never, rows as unknown as SageCustomer[])
     if (found.kind === 'one') {
       await save(found.customer.ID, found.customer.Name ?? null, 'matched')
@@ -214,7 +246,7 @@ async function findOrCreateCustomer(caller: Caller, sageCompanyId: number, custo
     }
   }
 
-  const created = await sage('POST', 'Customer/Save', { companyId: sageCompanyId, body: customerBody(customer as never) })
+  const created = await sage(caller, 'POST', 'Customer/Save', { companyId: sageCompanyId, body: customerBody(customer as never) })
   if (!created?.ID) throw new Error('Sage saved the customer but did not say its ID.')
   await save(created.ID, created.Name ?? null, 'created')
   await log(caller, 'create_customer', true, `Created ${created.Name} in Sage (ID ${created.ID}).`, { customerId })
@@ -283,7 +315,7 @@ async function sendInvoice(caller: Caller, body: Record<string, unknown>) {
 
   let saved: Record<string, unknown>
   try {
-    saved = await sage('POST', 'TaxInvoice/Save', {
+    saved = await sage(caller, 'POST', 'TaxInvoice/Save', {
       companyId: settings.sage_company_id,
       body: invoiceBody(inv, items, sageCustomerId, inv.customers, s),
     })
@@ -337,17 +369,27 @@ Deno.serve(async (req) => {
         .eq('company_id', caller.companyId)
         .order('created_at', { ascending: false })
         .limit(20)
+      const oauth = await oauthStatus(db, caller.companyId)
+      const recentRows = (recent ?? []).map(r => ({ ...r, message: friendlyLogMessage(String(r.message ?? '')) }))
+      const lastTest = recentRows.find(r => r.action === 'test')
       return json({
         secrets: { apiKey: !!SAGE_API_KEY, username: !!SAGE_USERNAME, password: !!SAGE_PASSWORD },
-        apiHost: new URL(SAGE_API_BASE).host,
+        oauth,
+        // Can we make a Sage call at all? (OAuth login wins when there is one.)
+        ready: !!SAGE_API_KEY && (oauth.connected || basicReady()),
+        authMethod: oauth.connected ? 'oauth' : basicReady() ? 'basic' : null,
+        // The last Test connection found Sage hasn't switched our login on yet.
+        waitingForSage: !oauth.connected && !!lastTest && !lastTest.ok && isWaitingForSage(lastTest.message),
+        apiHost: SAGE_API_HOST,
+        sandbox: SAGE_IS_SANDBOX,
         settings,
-        recent: recent ?? [],
+        recent: recentRows,
       })
     }
 
     if (action === 'test') {
       try {
-        const r = await sage('GET', 'Company/Get')
+        const r = await sage(caller, 'GET', 'Company/Get')
         const companies = ((r?.Results ?? (Array.isArray(r) ? r : [])) as Record<string, unknown>[])
           .map(c => ({ id: c.ID, name: c.Name ?? c.CompanyName ?? `Company ${c.ID}` }))
         await log(caller, 'test', true, `Connected to Sage. ${companies.length} compan${companies.length === 1 ? 'y' : 'ies'} found.`)
@@ -361,9 +403,9 @@ Deno.serve(async (req) => {
     if (action === 'lists') {
       const sageCompanyId = intOrNull(body.sageCompanyId)
       if (!sageCompanyId) throw new HttpError(400, 'Choose the Sage company first.')
-      const tax = await listAll('TaxType/Get', sageCompanyId, 3)
-      const accounts = await listAll('Account/Get', sageCompanyId, 10)
-      const items = await listAll('Item/Get', sageCompanyId, 10)
+      const tax = await listAll(caller, 'TaxType/Get', sageCompanyId, 3)
+      const accounts = await listAll(caller, 'Account/Get', sageCompanyId, 10)
+      const items = await listAll(caller, 'Item/Get', sageCompanyId, 10)
       return json({
         taxTypes: tax.rows.map(t => ({ id: t.ID, name: t.Name, percentage: t.Percentage, isDefault: !!t.IsDefault, active: t.Active !== false })),
         accounts: accounts.rows.map(a => ({
@@ -404,6 +446,21 @@ Deno.serve(async (req) => {
       return json({ settings: data })
     }
 
+    if (action === 'oauth_start') {
+      try {
+        return json({ url: await buildAuthorizeUrl(db, caller.companyId, caller.profileId) })
+      } catch (e) {
+        if (e instanceof SageAuthError) throw new HttpError(412, e.message)
+        throw e
+      }
+    }
+
+    if (action === 'oauth_disconnect') {
+      await disconnect(db, caller.companyId)
+      await log(caller, 'disconnect', true, 'Forgot the saved Sage Account login. Press Connect Sage to sign in again.')
+      return json({ ok: true })
+    }
+
     if (action === 'send_invoice') {
       return json(await sendInvoice(caller, body))
     }
@@ -422,7 +479,11 @@ Deno.serve(async (req) => {
     return json({ error: 'Unknown action' }, 400)
   } catch (err) {
     if (err instanceof HttpError) return json({ error: err.message, ...err.extra }, err.status)
-    if (err instanceof SageError) return json({ error: err.message, sageStatus: err.status }, 502)
+    if (err instanceof SageError) {
+      return err.code
+        ? json({ error: err.message, code: err.code, sageStatus: err.status }, 412)
+        : json({ error: err.message, sageStatus: err.status }, 502)
+    }
     if (err instanceof SageUnreachable) return json({ error: err.message }, 504)
     if (err instanceof PayloadError) return json({ error: err.message }, 400)
     console.error('sage error', (err as Error).message)

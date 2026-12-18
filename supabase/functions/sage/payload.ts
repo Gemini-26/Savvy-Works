@@ -263,6 +263,33 @@ export function sageMessages(bodyText: string): string[] {
   return [...new Set(out)].slice(0, 8)
 }
 
+// Sage turns Basic Auth away for logins that were registered through Sage
+// Account (its newer MFA sign-in): "This account does not support basic
+// authentication. Please use OAuth2 to authenticate." Nothing on our side can
+// change that: Sage either switches Basic Auth on for the login, or issues our
+// OAuth client (then an admin presses Connect Sage). So instead of Sage's raw
+// wording, admins see what is happening and what comes next.
+export const WAITING_PREFIX = 'Waiting for Sage:'
+export const WAITING_FOR_SAGE =
+  `${WAITING_PREFIX} Sage has not switched on API sign-in for our Sage login yet (it was registered through Sage Account). ` +
+  'Only Sage can change this: they either allow this login for the API, or send our OAuth client details so an admin can press Connect Sage. ' +
+  'Nothing in Savvy Works needs changing.'
+
+const BASIC_AUTH_REFUSED = /does not support basic authentication|please use oauth2 to authenticate/i
+
+export function isBasicAuthRefusal(status: number, bodyText: string) {
+  return status >= 400 && status < 500 && BASIC_AUTH_REFUSED.test(bodyText)
+}
+
+// Log lines written before WAITING_FOR_SAGE existed still carry Sage's raw
+// wording; show them the new way too.
+export function friendlyLogMessage(message: string) {
+  return BASIC_AUTH_REFUSED.test(message) ? WAITING_FOR_SAGE : message
+}
+
+export const isWaitingForSage = (message: string) =>
+  message.startsWith(WAITING_PREFIX) || BASIC_AUTH_REFUSED.test(message)
+
 export function describeSageFailure(status: number, bodyText: string): string {
   const msgs = sageMessages(bodyText)
   const said = msgs.length ? ` Sage said: ${msgs.join(' · ')}` : ''

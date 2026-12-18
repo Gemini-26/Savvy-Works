@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, XCircle, PlugZap, RefreshCw, Save, AlertTriangle } from 'lucide-react'
+import { CheckCircle2, XCircle, PlugZap, RefreshCw, Save, AlertTriangle, LogIn, LogOut, Hourglass } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { FieldRow, Group, Switch, inputCls } from './SettingsControls'
 import { formatDateTime } from '../../../shared/utils/formatDate'
-import { sageStatus, sageTest, sageLists, saveSageSettings } from '../../finance/services/sageService'
+import { sageStatus, sageTest, sageLists, saveSageSettings, sageOAuthStart, sageOAuthDisconnect } from '../../finance/services/sageService'
 
 const btn = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-semibold border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-colors'
 
@@ -16,6 +17,11 @@ const EMPTY = {
 
 const pct = p => (p === null || p === undefined ? '' : ` (${Number(p)}%)`)
 
+// The sage function answers code 'sage_waiting' (and logs "Waiting for Sage: …")
+// when Sage has not switched our login on yet: shown amber, not as an error.
+const isWaiting = text => String(text ?? '').startsWith('Waiting for Sage:')
+const failure = e => ({ ok: false, wait: e.code === 'sage_waiting', text: e.message })
+
 // Settings › General Settings › Sage Accounting. Saved on its own (not part of
 // the General Settings draft) because it lives in the sage_settings table that
 // only the `sage` edge function writes.
@@ -25,14 +31,26 @@ export default function SagePanel({ isAdmin }) {
   const [companies, setCompanies] = useState(null)
   const [lists, setLists] = useState(null)
   const [busy, setBusy] = useState(null)       // 'status' | 'test' | 'lists' | 'save'
-  const [message, setMessage] = useState(null)
+  const [params, setParams] = useSearchParams()
+  // Back from Sage's sign-in page (sage-oauth-callback adds ?sage=…).
+  const [message, setMessage] = useState(() => {
+    const result = params.get('sage')
+    if (!result) return null
+    return result === 'connected'
+      ? { ok: true, text: 'Connected to Sage with your Sage Account. Press Test connection to check it.' }
+      : { ok: false, text: params.get('sage_msg') || 'The Sage sign-in did not finish.' }
+  })
+  useEffect(() => {
+    if (!params.get('sage')) return
+    setParams(p => { const n = new URLSearchParams(p); n.delete('sage'); n.delete('sage_msg'); return n }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Status first; then, if a company is saved and the secrets are in, its lists.
   function applyStatus(s) {
     setStatus(s)
     if (s.settings) setForm({ ...EMPTY, ...s.settings })
-    const sec = s.secrets ?? {}
-    if (s.settings?.sage_company_id && sec.apiKey && sec.username && sec.password) loadLists(s.settings.sage_company_id)
+    if (s.settings?.sage_company_id && s.ready) loadLists(s.settings.sage_company_id)
   }
 
   function loadStatus() {
@@ -65,7 +83,7 @@ export default function SagePanel({ isAdmin }) {
         return next
       })
     } catch (e) {
-      setMessage({ ok: false, text: e.message })
+      setMessage(failure(e))
     } finally {
       setBusy(null)
     }
@@ -84,10 +102,37 @@ export default function SagePanel({ isAdmin }) {
         loadLists(c.id)
       }
     } catch (e) {
+      setMessage(failure(e))
+    } finally {
+      setBusy(null)
+      sageStatus().then(s => setStatus(prev => ({ ...prev, recent: s.recent, waitingForSage: s.waitingForSage }))).catch(() => {})
+    }
+  }
+
+  async function connect() {
+    setBusy('connect')
+    setMessage(null)
+    try {
+      const { url } = await sageOAuthStart()
+      window.location.assign(url)   // Sage's own sign-in page (password + MFA)
+    } catch (e) {
+      setMessage({ ok: false, text: e.message })
+      setBusy(null)
+    }
+  }
+
+  async function disconnectOAuth() {
+    if (!window.confirm('Forget the saved Sage Account login? Sending to Sage stops until someone presses Connect Sage again (or falls back to the username and password, if those are saved).')) return
+    setBusy('disconnect')
+    setMessage(null)
+    try {
+      await sageOAuthDisconnect()
+      setMessage({ ok: true, text: 'Sage Account login forgotten.' })
+      await loadStatus()
+    } catch (e) {
       setMessage({ ok: false, text: e.message })
     } finally {
       setBusy(null)
-      sageStatus().then(s => setStatus(prev => ({ ...prev, recent: s.recent }))).catch(() => {})
     }
   }
 
@@ -146,22 +191,29 @@ export default function SagePanel({ isAdmin }) {
   }
 
   const s = status.secrets ?? {}
-  const secretsOk = s.apiKey && s.username && s.password
+  const oauth = status.oauth ?? {}
+  const secretsOk = !!status.ready
   const lockedFields = !lists
   const selectionName = id => selectionOptions.find(o => String(o.id) === String(id))?.label ?? null
 
   return (
     <div className="space-y-5">
       {message && (
-        <p className={`rounded-md px-4 py-2.5 text-sm border ${message.ok ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
-          {message.text}
+        <p className={`flex gap-2 rounded-md px-4 py-2.5 text-sm border ${message.ok ? 'bg-green-50 text-green-800 border-green-200' : message.wait ? 'bg-amber-50 text-amber-900 border-amber-200' : 'bg-red-50 text-red-700 border-red-200'}`}>
+          {message.wait && <Hourglass size={16} className="flex-shrink-0 mt-0.5" />}
+          <span>{message.text}</span>
         </p>
       )}
 
       <Group title="Connection">
-        <FieldRow label="Sage login and API key" help={`Kept as secrets on the server, never in the app. Sage server: ${status.apiHost}.`}>
+        <FieldRow label="Sage environment" help={`Sage server: ${status.apiHost}.`}>
+          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${status.sandbox ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>
+            {status.sandbox ? 'Sandbox — test company, not the real books' : 'Live — the real Sage company'}
+          </span>
+        </FieldRow>
+        <FieldRow label="Sage login and API key" help={`Kept as secrets on the server, never in the app.${status.authMethod ? ` Signing in with ${status.authMethod === 'oauth' ? 'the Sage Account (OAuth)' : 'the username and password (Basic Auth)'}.` : ''}`}>
           <ul className="space-y-1 text-sm">
-            {[['API key', 'SAGE_API_KEY', s.apiKey], ['Username', 'SAGE_USERNAME', s.username], ['Password', 'SAGE_PASSWORD', s.password]].map(([label, name, ok]) => (
+            {[['API key', 'SAGE_API_KEY', s.apiKey], ['Username (Basic Auth)', 'SAGE_USERNAME', s.username], ['Accounting password (Basic Auth)', 'SAGE_PASSWORD', s.password]].map(([label, name, ok]) => (
               <li key={name} className="flex items-center gap-2">
                 {ok ? <CheckCircle2 size={15} className="text-green-600" /> : <XCircle size={15} className="text-red-500" />}
                 <span className="text-gray-800">{label}</span>
@@ -174,18 +226,41 @@ export default function SagePanel({ isAdmin }) {
           <div className="px-5 py-4 border-t border-gray-100 text-sm text-gray-700 bg-amber-50/60 space-y-1">
             <p className="font-semibold">To connect Sage:</p>
             <ol className="list-decimal ml-5 space-y-0.5">
-              <li>Get the API key from Sage South Africa (the developer API request form).</li>
-              <li>Create a Sage user just for Savvy Works, with access to the company.</li>
-              <li>In Supabase › Edge Functions › Secrets, add <code>SAGE_API_KEY</code>, <code>SAGE_USERNAME</code> and <code>SAGE_PASSWORD</code>.</li>
-              <li>Come back here and press Test connection.</li>
+              <li>Sage sends the API key (sandbox first, live after Sage approves us). It goes in <code>SAGE_API_KEY</code>.</li>
+              <li>Username: the email of the Sage Accounting login (<code>SAGE_USERNAME</code>).</li>
+              <li>Password: the Sage <em>Accounting</em> password, set on Sage's Forgotten Password page — not the Sage Account (MFA) password (<code>SAGE_PASSWORD</code>).</li>
+              <li>Or, once Sage sends the OAuth client ID, press Connect Sage below instead of saving a password.</li>
+              <li>Then press Test connection.</li>
             </ol>
           </div>
+        )}
+        {oauth.configured && (
+          <FieldRow label="Sage Account (OAuth)" help={oauth.connected
+            ? `Connected by ${oauth.connectedBy ?? 'an admin'}${oauth.connectedAt ? ` on ${formatDateTime(oauth.connectedAt)}` : ''}.${oauth.canRefresh ? ' Stays signed in by itself.' : ' Sage sent no refresh token, so this sign-in has to be repeated when it runs out.'}`
+            : 'Sign in once with a Sage Account that can open the Sage company. Sage asks for the 6-digit MFA code, then sends you back here.'}>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btn} onClick={connect} disabled={!s.apiKey || !!busy}>
+                <LogIn size={15} /> {busy === 'connect' ? 'Opening Sage…' : oauth.connected ? 'Reconnect Sage' : 'Connect Sage'}
+              </button>
+              {oauth.connected && (
+                <button type="button" className={btn} onClick={disconnectOAuth} disabled={!!busy}>
+                  <LogOut size={15} /> {busy === 'disconnect' ? 'Forgetting…' : 'Disconnect'}
+                </button>
+              )}
+            </div>
+          </FieldRow>
         )}
         <FieldRow label="Test connection" help="Logs in to Sage and lists the companies this login can see. Sage locks the login for up to an hour after 20 failed logins, so fix the details before trying many times.">
           <button type="button" className={btn} onClick={test} disabled={!secretsOk || !!busy}>
             <PlugZap size={15} /> {busy === 'test' ? 'Connecting…' : 'Test connection'}
           </button>
         </FieldRow>
+        {status.waitingForSage && !message?.wait && (
+          <div className="flex gap-2 px-5 py-3 border-t border-gray-100 text-sm text-amber-900 bg-amber-50/60">
+            <Hourglass size={16} className="flex-shrink-0 mt-0.5" />
+            <p>Waiting for Sage: the last test showed Sage has not switched on API sign-in for our Sage login yet. Once Sage confirms they have, press Test connection again. If Sage sends OAuth details instead, a Connect Sage button appears here.</p>
+          </div>
+        )}
         <FieldRow label="Sage company" help="The company in Sage that invoices go to. Changing it forgets which Sage customer each of ours was linked to.">
           {companies ? (
             <select className={inputCls} value={form.sage_company_id ?? ''} onChange={e => pickCompany(e.target.value)} disabled={!!busy}>
@@ -267,7 +342,9 @@ export default function SagePanel({ isAdmin }) {
           <ul className="divide-y divide-gray-100">
             {status.recent.map(r => (
               <li key={r.id} className="flex gap-3 px-5 py-2.5 text-sm">
-                {r.ok ? <CheckCircle2 size={15} className="text-green-600 flex-shrink-0 mt-0.5" /> : <XCircle size={15} className="text-red-500 flex-shrink-0 mt-0.5" />}
+                {r.ok ? <CheckCircle2 size={15} className="text-green-600 flex-shrink-0 mt-0.5" />
+                  : isWaiting(r.message) ? <Hourglass size={15} className="text-amber-600 flex-shrink-0 mt-0.5" />
+                  : <XCircle size={15} className="text-red-500 flex-shrink-0 mt-0.5" />}
                 <div className="min-w-0">
                   <p className="text-gray-800 break-words">{r.message}</p>
                   <p className="text-[11px] text-gray-400">{formatDateTime(r.created_at)} · {r.actor_name}</p>

@@ -24,6 +24,8 @@ export const sageLists        = sageCompanyId => call('lists', { sageCompanyId }
 export const saveSageSettings = settings => call('save_settings', settings)
 export const sendInvoiceToSage = (invoiceId, opts = {}) => call('send_invoice', { invoiceId, ...opts })
 export const clearStuckSageSend = invoiceId => call('clear_stuck', { invoiceId })
+export const sageOAuthStart     = () => call('oauth_start')
+export const sageOAuthDisconnect = () => call('oauth_disconnect')
 
 // What the invoice page shows: the Sage copy (if any) and the last attempts.
 // Admin-only tables (RLS): anyone else just gets nothing back.

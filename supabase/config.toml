@@ -483,3 +483,11 @@ enabled = true
 # verify_jwt = true.
 verify_jwt = false
 entrypoint = "./functions/sage/index.ts"
+
+[functions.sage-oauth-callback]
+enabled = true
+# Sage redirects the admin's browser here after the Sage Account sign-in, so
+# no Supabase login comes with it. It only accepts a one-time `state` that the
+# `sage` function created for a signed-in admin.
+verify_jwt = false
+entrypoint = "./functions/sage-oauth-callback/index.ts"
