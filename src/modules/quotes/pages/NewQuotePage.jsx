@@ -169,8 +169,8 @@ export default function NewQuotePage() {
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2">
             <h2 className="text-sm font-bold text-blue-600 uppercase tracking-wider border-b border-gray-100 pb-2">Terms</h2>
-            <textarea rows={3} value={form.terms} onChange={e => set('terms', e.target.value)}
-              placeholder="Payment terms, validity, etc…" className={inputCls + ' resize-none'} />
+            <textarea rows={12} value={form.terms} onChange={e => set('terms', e.target.value)}
+              placeholder="Payment terms, validity, etc…" className={inputCls + ' resize-y'} />
           </div>
         </div>
       </form>

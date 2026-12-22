@@ -65,6 +65,11 @@
   & .hover\:bg-white:hover { background-color: var(--surface); }
   & .bg-white\/90 { background-color: color-mix(in srgb, var(--surface) 90%, transparent); }
 
+  /* The opened list of a <select>. Tailwind makes selects transparent, and Chrome
+     on Windows then paints the list white under the theme's near-white text. */
+  & :is(option, optgroup)   { background-color: var(--surface); color: var(--color-gray-900); }
+  & option:disabled         { color: var(--color-gray-400); }
+
   /* Coloured text (links, status text, errors) is written for a white page; the
      600/700 shades are also button backgrounds, so lighten the text role only. */
   & :is(.text-blue-500, .text-blue-600, .text-blue-700)      { color: var(--ink-primary); }

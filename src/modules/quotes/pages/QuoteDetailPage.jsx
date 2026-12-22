@@ -401,7 +401,7 @@ export default function QuoteDetailPage() {
             <h2 className="text-sm font-bold text-blue-600 uppercase tracking-wider border-b border-gray-100 pb-2">Terms</h2>
             {ro
               ? <p className="text-sm text-gray-800 whitespace-pre-line">{form.terms || '—'}</p>
-              : <textarea rows={3} value={form.terms || ''} onChange={e => set('terms', e.target.value)} className={inputCls + ' resize-none'} />
+              : <textarea rows={12} value={form.terms || ''} onChange={e => set('terms', e.target.value)} className={inputCls + ' resize-y'} />
             }
           </div>
         </div>

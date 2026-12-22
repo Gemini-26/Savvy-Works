@@ -176,7 +176,7 @@ export default function TemplatesPanel({ draft, onChange, readOnly }) {
 
       <Group title={`New ${label.toLowerCase()} defaults`}>
         {F(field('defaultNotes', 'Pre-filled notes', 'textarea', { rows: 3, help: `Put into the Notes box of every new ${label.toLowerCase()}. It can still be changed per record.` }))}
-        {kind !== 'purchaseOrder' && F(field('defaultTerms', 'Pre-filled terms', 'textarea', { rows: 3, help: `Put into the Terms box of every new ${label.toLowerCase()} — for job-specific terms. Your standard T’s & C’s below are added automatically.` }))}
+        {kind !== 'purchaseOrder' && F(field('defaultTerms', 'Pre-filled terms', 'textarea', { rows: 10, help: `Put into the Terms box of every new ${label.toLowerCase()} — for job-specific terms. Your standard T’s & C’s below are added automatically.` }))}
       </Group>
 
       <Group

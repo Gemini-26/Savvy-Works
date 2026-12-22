@@ -6,6 +6,7 @@ import { invoiceStatusScope } from '../modules/finance/services/invoiceService'
 import { quoteStatusScope } from '../modules/quotes/services/quoteService'
 import { leadStatusScope } from '../modules/leads/services/leadService'
 import { supplierActiveScope } from '../modules/finance/services/supplierService'
+import AppointmentNotifications from '../shared/components/AppointmentNotifications.jsx'
 import {
   Briefcase, FileText, DollarSign, Users,
   Target, Truck, CheckCircle, AlertCircle,
@@ -169,8 +170,11 @@ export default function Dashboard() {
         }
       </div>
 
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      <AppointmentNotifications />
+
       {/* Recent jobs table */}
-      <div className="bg-white rounded-xl border border-gray-200">
+      <div className="bg-white rounded-xl border border-gray-200 min-w-0">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
           <h2 className="font-semibold text-gray-900">Recent Jobs</h2>
           <Link to="/jobs" className="text-sm text-blue-600 hover:text-blue-700 font-medium">
@@ -221,6 +225,7 @@ export default function Dashboard() {
             </table>
           </div>
         )}
+      </div>
       </div>
     </div>
   )
