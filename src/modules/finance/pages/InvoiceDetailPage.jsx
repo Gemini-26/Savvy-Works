@@ -12,6 +12,7 @@ import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import SageInvoiceBox from '../components/SageInvoiceBox'
+import InvoiceMoneyBox from '../../savvysage/components/InvoiceMoneyBox'
 import { fetchJobTechnicianSummary } from '../../planner/services/appointmentService'
 import { downloadInvoicePdf, previewInvoicePdf, invoicePdfBase64 } from '../utils/invoicePdf'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
@@ -70,6 +71,8 @@ const EVENT_LABELS = {
   payment_failed: 'Payment failed',
   refunded: 'Marked refunded',
   disputed: 'Marked disputed',
+  credit_note: 'Credit note',
+  voided: 'Voided',
 }
 
 const inputCls = 'w-full px-3 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white'
@@ -494,6 +497,8 @@ export default function InvoiceDetailPage() {
           <button type="button" onClick={() => setJustCreated(false)} className="text-teal-600 hover:text-teal-800 text-lg leading-none">×</button>
         </div>
       )}
+
+      {ro && <InvoiceMoneyBox invoice={form} onChanged={load} />}
 
       {/* Send to Sage (admins) — hidden while editing, so it always sends the saved invoice. */}
       {ro && <SageInvoiceBox invoice={form} />}

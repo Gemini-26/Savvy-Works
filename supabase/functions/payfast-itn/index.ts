@@ -184,6 +184,28 @@ Deno.serve(async (req) => {
         `${invoice.invoice_ref ?? invoice.title ?? 'Invoice'} was just paid via PayFast (R${attempt.amount}).`,
         `/finance/invoices/${invoice.id}`,
       )
+    } else if (paymentStatus === 'COMPLETE' && attempt.status !== 'completed') {
+      // The invoice was already settled (EFT, or another link), but the customer
+      // paid this link too. The money is real: completing the attempt puts it on
+      // their SavvySage account, and an admin decides whether to refund it.
+      await adminClient
+        .from('invoice_payment_attempts')
+        .update({ status: 'completed', resolved_at: new Date().toISOString() })
+        .eq('id', attempt.id)
+
+      await adminClient.from('invoice_events').insert({
+        company_id: attempt.company_id,
+        invoice_id: invoice.id,
+        event_type: 'payment_completed',
+        detail: `Extra payment of R${attempt.amount} via PayFast (ref ${fields.pf_payment_id ?? 'n/a'}): the invoice was already paid`,
+      })
+
+      await notifyAdmins(
+        attempt.company_id,
+        'Invoice paid twice',
+        `${invoice.invoice_ref ?? invoice.title ?? 'An invoice'} was already paid, but the customer paid R${attempt.amount} again via PayFast.`,
+        `/finance/invoices/${invoice.id}`,
+      )
     } else if (paymentStatus === 'FAILED') {
       await adminClient
         .from('invoices')

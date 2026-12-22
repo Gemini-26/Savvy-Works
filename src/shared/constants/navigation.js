@@ -1,7 +1,7 @@
 import {
   Target, FileText, Briefcase, Calendar, FolderKanban,
   DollarSign, Users, Package, Receipt, UserCircle2,
-  BarChart2, FolderOpen, Settings,
+  BarChart2, FolderOpen, Settings, Calculator,
 } from 'lucide-react'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -121,6 +121,37 @@ export const NAV = [
           { label: 'PO Statements',      path: '/finance/po/statements' },
           { label: 'New Recurring PO',   path: '/finance/po/recurring/new' },
           { label: 'Recurring POs',      path: '/finance/po/recurring' },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'SavvySage', icon: Calculator, color: 'text-emerald-600',
+    sections: [
+      {
+        heading: 'Customers',
+        items: [
+          { label: 'Overview',          path: '/savvysage/overview' },
+          { label: 'Customer Payments', path: '/savvysage/payments' },
+          { label: 'Credit Notes',      path: '/savvysage/credit-notes' },
+          { label: 'Statements',        path: '/savvysage/statements' },
+          { label: 'Who Owes Us',       path: '/savvysage/owed-to-us' },
+        ],
+      },
+      {
+        heading: 'Suppliers & Costs',
+        items: [
+          { label: 'Supplier Invoices', path: '/savvysage/bills' },
+          { label: 'Supplier Payments', path: '/savvysage/supplier-payments' },
+          { label: 'Who We Owe',        path: '/savvysage/we-owe' },
+          { label: 'Expenses',          path: '/savvysage/expenses' },
+        ],
+      },
+      {
+        heading: 'Reports',
+        items: [
+          { label: 'VAT Report',        path: '/savvysage/vat' },
+          { label: 'Money In and Out',  path: '/savvysage/money' },
         ],
       },
     ],

@@ -6,6 +6,12 @@ import CustomerDetailPage from '../modules/customers/pages/CustomerDetailPage'
 import LeadsPage from '../modules/leads/pages/LeadsPage'
 import NewLeadPage from '../modules/leads/pages/NewLeadPage'
 import LeadDetailPage from '../modules/leads/pages/LeadDetailPage'
+import OverviewPage from '../modules/savvysage/pages/OverviewPage'
+import EntriesPage from '../modules/savvysage/pages/EntriesPage'
+import StatementsPage from '../modules/savvysage/pages/StatementsPage'
+import AgedPage from '../modules/savvysage/pages/AgedPage'
+import VatPage from '../modules/savvysage/pages/VatPage'
+import MoneyPage from '../modules/savvysage/pages/MoneyPage'
 import SuppliersPage from '../modules/suppliers/pages/SuppliersPage'
 import JobsPage from '../modules/jobs/pages/JobsPage'
 import NewJobPage from '../modules/jobs/pages/NewJobPage'
@@ -59,6 +65,20 @@ import UserTimesheetsReportPage from '../modules/reports/pages/UserTimesheetsRep
 import ChangeRequestsPage from '../modules/users/pages/ChangeRequestsPage'
 
 export const moduleRoutes = [
+
+  // ── SavvySage (money tracking) ────────────────────────────────────────────
+  { path: 'savvysage',                   element: <OverviewPage />,                       title: 'SavvySage' },
+  { path: 'savvysage/overview',          element: <OverviewPage />,                       title: 'SavvySage' },
+  { path: 'savvysage/payments',          element: <EntriesPage key="payments" kind="payments" />,         title: 'Customer Payments' },
+  { path: 'savvysage/credit-notes',      element: <EntriesPage key="credit-notes" kind="credit-notes" />, title: 'Credit Notes' },
+  { path: 'savvysage/bills',             element: <EntriesPage key="bills" kind="bills" />,               title: 'Supplier Invoices' },
+  { path: 'savvysage/supplier-payments', element: <EntriesPage key="supplier-payments" kind="supplier-payments" />, title: 'Supplier Payments' },
+  { path: 'savvysage/expenses',          element: <EntriesPage key="expenses" kind="expenses" />,         title: 'Expenses' },
+  { path: 'savvysage/statements',        element: <StatementsPage />,                     title: 'Statements' },
+  { path: 'savvysage/owed-to-us',        element: <AgedPage party="customer" />,          title: 'Who Owes Us' },
+  { path: 'savvysage/we-owe',            element: <AgedPage party="supplier" />,          title: 'Who We Owe' },
+  { path: 'savvysage/vat',               element: <VatPage />,                            title: 'VAT Report' },
+  { path: 'savvysage/money',             element: <MoneyPage />,                          title: 'Money In and Out' },
 
   // ── Contacts ──────────────────────────────────────────────────────────────
   // /contacts/customers is the canonical customers list route.
@@ -148,7 +168,7 @@ export const moduleRoutes = [
   { path: 'finance/payments/completed', element: <PaymentsPage statusFilter="completed" />,   title: 'Completed Payments' },
   { path: 'finance/payments/failed',    element: <PaymentsPage statusFilter="failed" />,       title: 'Failed Payments' },
   { path: 'finance/invoices/:id',       element: <InvoiceDetailPage />,                       title: 'Invoice' },
-  { path: 'finance/invoices/statements',     title: 'Account Statements' },
+  { path: 'finance/invoices/statements',     element: <StatementsPage />, title: 'Account Statements' },
   { path: 'finance/invoices/reminders',      title: 'Invoice Reminders' },
   { path: 'finance/invoices/recurring/new',  title: 'New Recurring Invoice' },
   { path: 'finance/invoices/recurring',      title: 'Recurring Invoices' },
@@ -163,13 +183,13 @@ export const moduleRoutes = [
   { path: 'finance/po/search',    element: <PurchaseOrdersPage />,                                  title: 'Search POs' },
   { path: 'finance/po/:id',       element: <PurchaseOrderDetailPage />,                             title: 'Purchase Order' },
   { path: 'finance/po/dashboard',         title: 'PO Dashboard' },
-  { path: 'finance/po/invoices-received', title: 'PO Invoices Received' },
+  { path: 'finance/po/invoices-received', element: <EntriesPage key="bills" kind="bills" />, title: 'PO Invoices Received' },
   { path: 'finance/po/statements',        title: 'PO Statements' },
   { path: 'finance/po/recurring/new',     title: 'New Recurring PO' },
   { path: 'finance/po/recurring',         title: 'Recurring POs' },
 
   // ── Expenses ──────────────────────────────────────────────────────────────
-  { path: 'expenses', title: 'Expenses' },
+  { path: 'expenses', element: <EntriesPage key="expenses" kind="expenses" />, title: 'Expenses' },
 
   // ── Users ─────────────────────────────────────────────────────────────────
   { path: 'users/new',           element: <NewUserPage />,                         title: 'New User' },

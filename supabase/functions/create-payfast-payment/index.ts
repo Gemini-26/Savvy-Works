@@ -249,7 +249,26 @@ Deno.serve(async (req) => {
       })
     }
 
-    const amount = Number(invoice.total ?? 0).toFixed(2)
+    // Charge what is still owed, not the full total: part payments and credit
+    // notes recorded in SavvySage come off first.
+    const { data: owing, error: owingError } = await adminClient
+      .from('ss_invoice_balances')
+      .select('paid, credited')
+      .eq('invoice_id', invoice.id)
+      .maybeSingle()
+    if (owingError || !owing) {
+      console.error('create-payfast-payment: could not read the balance', owingError)
+      return new Response(JSON.stringify({ error: 'Could not work out what is still owed on this invoice. Please try again.' }), {
+        status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+    const alreadySettled = Number(owing.paid) + Number(owing.credited)
+    const amount = (Number(invoice.total ?? 0) - alreadySettled).toFixed(2)
+    if (Number(amount) <= 0 && alreadySettled > 0) {
+      return new Response(JSON.stringify({ error: 'Nothing is owed on this invoice any more, so there is no payment link to send.' }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
     if (Number(amount) <= 0) {
       return new Response(JSON.stringify({ error: 'This invoice has no priced items yet, so there is nothing to charge — add line items with a price before generating a payment link.' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
