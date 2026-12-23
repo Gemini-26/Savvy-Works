@@ -435,6 +435,16 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'xero',
+    group: 'Integrations',
+    label: 'Xero',
+    icon: Calculator,
+    blurb: 'Send invoices from Savvy Works into Xero.',
+    keys: [],
+    panel: 'xero',
+    keywords: 'xero accounting integration send invoice tax vat connect',
+  },
+  {
     id: 'sage',
     group: 'Integrations',
     label: 'Sage Accounting',

@@ -12,6 +12,7 @@ import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import SageInvoiceBox from '../components/SageInvoiceBox'
+import XeroInvoiceBox from '../components/XeroInvoiceBox'
 import InvoiceMoneyBox from '../../savvysage/components/InvoiceMoneyBox'
 import { fetchJobTechnicianSummary } from '../../planner/services/appointmentService'
 import { downloadInvoicePdf, previewInvoicePdf, invoicePdfBase64 } from '../utils/invoicePdf'
@@ -500,8 +501,9 @@ export default function InvoiceDetailPage() {
 
       {ro && <InvoiceMoneyBox invoice={form} onChanged={load} />}
 
-      {/* Send to Sage (admins) — hidden while editing, so it always sends the saved invoice. */}
-      {ro && <SageInvoiceBox invoice={form} />}
+      {/* Send to Xero (admins); the Sage box shows only until Xero is set up.
+          Hidden while editing, so it always sends the saved invoice. */}
+      {ro && <XeroInvoiceBox invoice={form} fallback={<SageInvoiceBox invoice={form} />} />}
 
       {/* Send to customer — available for drafts too: an admin-created invoice
           starts as a draft, and sending it is what makes it live. Hidden while

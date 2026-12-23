@@ -491,3 +491,19 @@ enabled = true
 # `sage` function created for a signed-in admin.
 verify_jwt = false
 entrypoint = "./functions/sage-oauth-callback/index.ts"
+
+[functions.xero]
+enabled = true
+# Checks the caller's login itself (db.auth.getUser, Civils & Plumbing admins
+# only). Explicit so a plain `supabase functions deploy` does not fall back to
+# verify_jwt = true.
+verify_jwt = false
+entrypoint = "./functions/xero/index.ts"
+
+[functions.xero-oauth-callback]
+enabled = true
+# Xero redirects the admin's browser here after the sign-in, so no Supabase
+# login comes with it. It only accepts a one-time `state` that the `xero`
+# function created for a signed-in admin.
+verify_jwt = false
+entrypoint = "./functions/xero-oauth-callback/index.ts"

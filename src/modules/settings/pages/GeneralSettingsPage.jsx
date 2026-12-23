@@ -13,6 +13,7 @@ import PageAccessPanel from '../components/PageAccessPanel'
 import BackupPanel from '../components/BackupPanel'
 import TemplatesPanel from '../components/TemplatesPanel'
 import SagePanel from '../components/SagePanel'
+import XeroPanel from '../components/XeroPanel'
 
 // Settings › General Settings — a theme-options style panel: tabs down the
 // left, options on the right, one Save for everything. The form edits a draft
@@ -209,6 +210,7 @@ export default function GeneralSettingsPage() {
 
             {section.panel === 'themes' && <ThemesPanel draft={draft} onChange={onChange} readOnly={readOnly} />}
             {section.panel === 'templates' && <TemplatesPanel draft={draft} onChange={onChange} readOnly={readOnly} />}
+            {section.panel === 'xero' && <XeroPanel isAdmin={isAdmin} />}
             {section.panel === 'sage' && <SagePanel isAdmin={isAdmin} />}
             {section.panel === 'access' && <PageAccessPanel draft={draft} onChange={onChange} readOnly={readOnly} />}
             {section.panel === 'backup' && (
