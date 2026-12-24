@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MapPin, Clock, ChevronRight, Briefcase, CheckCircle, XCircle, Ban } from 'lucide-react'
 import { fetchMyAppointments, respondToAppointment, PENDING_RESPONSE_STATUSES } from '../services/technicianService'
+import MyTasks from '../../planner/components/MyTasks'
 import { useRefreshOnFocus } from '../../../shared/hooks/useRefreshOnFocus'
 import { formatDate, formatTime } from '../../../shared/utils/formatDate'
 import { isReturnVisit } from '../../../shared/utils/returnVisit'
@@ -174,6 +175,8 @@ export default function MyJobsPage({ profile, basePath = '/jobs' }) {
   return (
     <div className="p-4 space-y-5">
       <h1 className="text-lg font-bold text-gray-900">My Jobs</h1>
+
+      <MyTasks profileId={profile.id} />
 
       <div className="grid grid-cols-2 gap-3">
         {stats.map(card => {

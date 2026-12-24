@@ -65,14 +65,40 @@ export async function fetchMyPlannerEntries(profileId) {
   return data || []
 }
 
+// One person's own tasks: everything still to do, however old, plus done ones
+// until their day has passed (so a wrong tap on Done can be undone).
+export async function fetchMyTasks(profileId) {
+  const midnight = new Date()
+  midnight.setHours(0, 0, 0, 0)
+  const { data, error } = await supabase
+    .from('planner_entries')
+    .select('*')
+    .eq('profile_id', profileId)
+    .eq('kind', 'task')
+    .or(`is_done.eq.false,end_at.gte.${midnight.toISOString()}`)
+    .order('start_at')
+  if (error) {
+    if (isMissingTable(error)) return []
+    throw error
+  }
+  return data || []
+}
+
+export async function setMyTaskDone(id, done) {
+  const { error } = await supabase.rpc('set_my_task_done', { p_id: id, p_done: done })
+  if (error) throw error
+}
+
 async function notifyPerson(entry, person, verb) {
   const me = await getCurrentProfile().catch(() => null)
   if (me?.id === entry.profile_id) return
-  const what = entry.kind === 'task' ? 'Task' : 'Time off'
+  const isTask = entry.kind === 'task'
+  const isAdmin = person?.role === 'admin'
   await notifyUser(entry.profile_id, {
-    title: `${what} ${verb}`,
+    title: `${isTask ? 'Task' : 'Time off'} ${verb}`,
     body: `${entry.title}: ${entryWhen(entry)}`,
-    link: person?.role === 'admin' ? '/planner/time' : '/schedule',
+    // Tasks are on My Jobs, which is a technician's home page.
+    link: isTask ? (isAdmin ? '/my-jobs' : '/') : (isAdmin ? '/planner/time' : '/schedule'),
   }).catch(() => {})
 }
 
