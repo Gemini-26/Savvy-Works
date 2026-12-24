@@ -1,10 +1,14 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import Avatar from '../../../shared/components/Avatar'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
 import { plannerPeople } from '../plannerPeople'
 import { useRefreshOnFocus } from '../../../shared/hooks/useRefreshOnFocus'
 import { fetchAppointmentsForDay } from '../services/appointmentService'
+import { fetchPlannerEntriesForDay, entryWhen } from '../services/plannerEntryService'
+import PlannerContextMenu from '../components/PlannerContextMenu'
+import PlannerEntryModal from '../components/PlannerEntryModal'
 import AppointmentModal from '../components/AppointmentModal'
 import AppointmentPreviewModal from '../components/AppointmentPreviewModal'
 import { APPOINTMENT_STATUS_META as STATUS_META } from '../../../shared/constants/appointmentStatuses'
@@ -88,6 +92,26 @@ function blockWidth(startIso, endIso) {
   return Math.max(diff * CELL_W - 2, 24)
 }
 
+// "HH:mm" for a decimal hour, never past the end of the day.
+function hourToTime(h) {
+  const mins = Math.min(Math.round(h * 60), 23 * 60 + 59)
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+}
+
+// A task or time off as something the lanes can place: cut to the part of it
+// that falls inside the hours shown on this day (time off can span days).
+function entryToBlock(entry, dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  const open  = new Date(y, m - 1, d, DAY_START)
+  const close = new Date(y, m - 1, d, DAY_END)
+  let start = new Date(Math.max(new Date(entry.start_at), open))
+  let end   = new Date(Math.min(new Date(entry.end_at), close))
+  // Wholly before or after the hours shown: a sliver at that edge.
+  if (start >= close) start = new Date(close - 1_800_000)
+  if (end <= start)   end   = new Date(start.getTime() + 1_800_000)
+  return { id: entry.id, entry, scheduled_start: start.toISOString(), scheduled_end: end.toISOString() }
+}
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 function AppointmentBlock({ appt, top, height, onPreview }) {
   const meta  = STATUS_META[appt.status] || STATUS_META.not_dispatched
@@ -109,7 +133,33 @@ function AppointmentBlock({ appt, top, height, onPreview }) {
   )
 }
 
-function TechRow({ tech, appointments, onPreview, onClickCell, isUnassigned }) {
+const TASK_COLOR = '#7c3aed'
+const TIME_OFF_BG = 'repeating-linear-gradient(45deg, #6b7280 0 8px, #5b6472 8px 16px)'
+
+function EntryBlock({ block, top, height, onOpen }) {
+  const { entry } = block
+  const isTask = entry.kind === 'task'
+  const label  = isTask ? `${entry.is_done ? '✓ ' : ''}${entry.title}` : `Time off: ${entry.title}`
+  return (
+    <div
+      className="absolute rounded text-white text-[11px] px-2 py-0.5 overflow-hidden cursor-pointer hover:brightness-110 transition-all shadow-sm select-none z-10"
+      style={{
+        left: blockLeft(block.scheduled_start),
+        width: blockWidth(block.scheduled_start, block.scheduled_end),
+        top, height,
+        background: isTask ? TASK_COLOR : TIME_OFF_BG,
+        opacity: entry.is_done ? 0.6 : 1,
+      }}
+      onClick={e => { e.stopPropagation(); onOpen(entry) }}
+      title={`${label} (${entryWhen(entry)})${entry.notes ? `\n${entry.notes}` : ''}`}
+    >
+      <div className="font-semibold leading-tight truncate">{label}</div>
+      {entry.notes && height > 24 && <div className="truncate opacity-80 text-[10px]">{entry.notes}</div>}
+    </div>
+  )
+}
+
+function TechRow({ tech, appointments, onPreview, onOpenEntry, onClickCell, onMenu, isUnassigned }) {
   const color   = tech.color || '#6b7280'
 
   const { placed, laneCount } = assignLanes(appointments)
@@ -121,7 +171,7 @@ function TechRow({ tech, appointments, onPreview, onClickCell, isUnassigned }) {
     <div className="flex border-b border-gray-100 last:border-0" style={{ height: rowH }}>
       {/* Sticky left: name cell */}
       <div
-        className="shrink-0 sticky left-0 z-10 bg-white border-r border-gray-200 flex items-center px-3 gap-2.5"
+        className="shrink-0 sticky left-0 z-[15] bg-white border-r border-gray-200 flex items-center px-3 gap-2.5"
         style={{ width: NAME_W }}
       >
         {isUnassigned ? (
@@ -140,7 +190,17 @@ function TechRow({ tech, appointments, onPreview, onClickCell, isUnassigned }) {
       </div>
 
       {/* Timeline area */}
-      <div className="relative flex-1 min-w-0" style={{ width: GRID_W }}>
+      <div
+        className="relative flex-1 min-w-0"
+        style={{ width: GRID_W }}
+        onContextMenu={e => {
+          e.preventDefault()
+          // The half hour under the pointer, also when it's over a booked block.
+          const x = e.clientX - e.currentTarget.getBoundingClientRect().left
+          const hour = DAY_START + Math.floor((x / CELL_W) * 2) / 2
+          onMenu(tech, Math.max(DAY_START, Math.min(hour, DAY_END - 0.5)), e.clientX, e.clientY)
+        }}
+      >
         {/* Hour grid cells (clickable to create appointment) */}
         {HOURS.map((h, i) => (
           <div
@@ -155,7 +215,9 @@ function TechRow({ tech, appointments, onPreview, onClickCell, isUnassigned }) {
         {placed.map(({ appt, lane }) => {
           const top    = laneCount <= 1 ? ROW_PAD : ROW_PAD + lane * (LANE_H + LANE_GAP)
           const height = laneCount <= 1 ? rowH - ROW_PAD * 2 : LANE_H
-          return (
+          return appt.entry ? (
+            <EntryBlock key={appt.id} block={appt} top={top} height={height} onOpen={onOpenEntry} />
+          ) : (
             <AppointmentBlock key={appt.id} appt={appt} top={top} height={height} onPreview={onPreview} />
           )
         })}
@@ -167,7 +229,14 @@ function TechRow({ tech, appointments, onPreview, onClickCell, isUnassigned }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function TimePlannerPage() {
   syncPlannerHours()
-  const [date,          setDate]          = useState(today())
+  const navigate = useNavigate()
+  const location = useLocation()
+  // Coming back from New Job: the day it was opened from, and how saving went.
+  const [date,          setDate]          = useState(location.state?.date || today())
+  const [notice,        setNotice]        = useState(location.state?.notice || null)
+  const [entries,       setEntries]       = useState([])    // tasks and time off
+  const [menu,          setMenu]          = useState(null)  // null | { tech, hour, x, y }
+  const [entryModal,    setEntryModal]    = useState(null)  // null | { entry } | { kind, techId, hour }
   const [appointments,  setAppointments]  = useState([])
   const [loading,       setLoading]       = useState(true)
   const [error,         setError]         = useState(null)
@@ -181,6 +250,13 @@ export default function TimePlannerPage() {
   const busyRef                           = useRef(false)
 
   useEffect(() => { load() }, [date])
+
+  // Shown once: a page refresh must not bring the notice (or the day) back.
+  useEffect(() => {
+    if (location.state) navigate(location.pathname, { replace: true, state: null })
+  }, [])
+
+  const closeMenu = useCallback(() => setMenu(null), [])
 
   // Every admin plans off this board, so a job booked by someone else has to
   // show up without a manual refresh — otherwise two admins double-book the
@@ -206,9 +282,13 @@ export default function TimePlannerPage() {
       setError(null)
     }
     try {
-      const data = await fetchAppointmentsForDay(date)
+      const [data, entryRows] = await Promise.all([
+        fetchAppointmentsForDay(date),
+        fetchPlannerEntriesForDay(date),
+      ])
       if (req !== reqRef.current) return
       setAppointments(data)
+      setEntries(entryRows)
       setUpdatedAt(new Date())
       setError(null)
     } catch (err) {
@@ -234,6 +314,10 @@ export default function TimePlannerPage() {
     }
   })
 
+  entries.forEach(entry => {
+    byTech[entry.profile_id] = [...(byTech[entry.profile_id] || []), entryToBlock(entry, date)]
+  })
+
   const unassigned = byTech['unassigned'] || []
 
   // Current time line
@@ -251,10 +335,28 @@ export default function TimePlannerPage() {
     setModal({ mode: 'edit', appt })
   }
 
+  const personId = tech => (tech.id === 'unassigned' ? null : tech.id)
+
+  function openNewJob(tech, hour) {
+    navigate('/jobs/new', {
+      state: { planner: { techId: personId(tech), date, start: hourToTime(hour), end: hourToTime(hour + 1) } },
+    })
+  }
+
+  function menuItems({ tech, hour }) {
+    const newEntry = kind => () => setEntryModal({ kind, techId: personId(tech), hour })
+    return [
+      { label: 'New Job',         onSelect: () => openNewJob(tech, hour) },
+      { label: 'New Appointment', onSelect: () => openNew(tech, hour) },
+      { label: 'New Task',        onSelect: newEntry('task') },
+      { label: 'New Time Off',    onSelect: newEntry('time_off') },
+    ]
+  }
+
   function openNew(tech, startHour) {
     setModal({
       mode: 'new',
-      techId: tech.id === 'unassigned' ? null : tech.id,
+      techId: personId(tech),
       startHour,
     })
   }
@@ -324,7 +426,22 @@ export default function TimePlannerPage() {
             <span className="text-[11px] text-gray-500">{meta.label}</span>
           </div>
         ))}
+        {[['Task', TASK_COLOR], ['Time off', TIME_OFF_BG]].map(([label, background]) => (
+          <div key={label} className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background }} />
+            <span className="text-[11px] text-gray-500">{label}</span>
+          </div>
+        ))}
       </div>
+
+      {notice && (
+        <div className={`flex items-start justify-between gap-3 border text-sm px-4 py-3 rounded-lg ${
+          notice.kind === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-green-50 border-green-200 text-green-700'
+        }`}>
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="leading-none text-lg">×</button>
+        </div>
+      )}
 
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg">
@@ -385,7 +502,8 @@ export default function TimePlannerPage() {
                 tech={{ full_name: 'Unassigned Appointments', id: 'unassigned' }}
                 appointments={unassigned}
                 onPreview={openPreview}
-                onClickCell={(_, h) => openNew({ id: 'unassigned' }, h)}
+                onClickCell={openNew}
+                onMenu={(tech, hour, x, y) => setMenu({ tech, hour, x, y })}
                 isUnassigned
               />
 
@@ -403,7 +521,9 @@ export default function TimePlannerPage() {
                     tech={tech}
                     appointments={byTech[tech.id] || []}
                     onPreview={openPreview}
+                    onOpenEntry={entry => setEntryModal({ entry })}
                     onClickCell={openNew}
+                    onMenu={(person, hour, x, y) => setMenu({ tech: person, hour, x, y })}
                     isUnassigned={false}
                   />
                 ))
@@ -417,7 +537,7 @@ export default function TimePlannerPage() {
       {/* ── Appointment count ── */}
       {!loading && (
         <p className="text-xs text-gray-400">
-          {appointments.length} appointment{appointments.length !== 1 ? 's' : ''} on this day
+          {appointments.length} appointment{appointments.length !== 1 ? 's' : ''} on this day · right-click the planner to add a job, appointment, task or time off
           {updatedAt && ` · updated ${updatedAt.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`}
         </p>
       )}
@@ -431,12 +551,38 @@ export default function TimePlannerPage() {
         />
       )}
 
+      {/* ── Right-click menu ── */}
+      {menu && (
+        <PlannerContextMenu
+          x={menu.x}
+          y={menu.y}
+          heading={`${menu.tech.id === 'unassigned' ? 'Unassigned' : menu.tech.full_name} · ${hourToTime(menu.hour)}`}
+          items={menuItems(menu)}
+          onClose={closeMenu}
+        />
+      )}
+
+      {/* ── Task / time off ── */}
+      {entryModal && (
+        <PlannerEntryModal
+          entry={entryModal.entry || null}
+          kind={entryModal.kind}
+          presetPersonId={entryModal.techId}
+          presetDate={date}
+          presetStart={hourToTime(entryModal.hour ?? 8)}
+          presetEnd={hourToTime((entryModal.hour ?? 8) + 1)}
+          onClose={() => setEntryModal(null)}
+          onSaved={() => load()}
+        />
+      )}
+
       {/* ── Modal ── */}
       {modal && (
         <AppointmentModal
           appointment={modal.appt || null}
           presetDate={date}
-          presetStartHour={modal.startHour ?? 9}
+          presetStart={hourToTime(modal.startHour ?? 9)}
+          presetEnd={hourToTime((modal.startHour ?? 9) + 1)}
           presetTechId={modal.techId ?? null}
           onClose={() => setModal(null)}
           onSaved={() => load()}

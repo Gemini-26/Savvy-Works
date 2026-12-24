@@ -2,15 +2,18 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Clock, CalendarDays, CalendarRange } from 'lucide-react'
 import { fetchMyAppointments } from '../services/technicianService'
+import { fetchMyPlannerEntries, entryWhen } from '../../planner/services/plannerEntryService'
 import { useRefreshOnFocus } from '../../../shared/hooks/useRefreshOnFocus'
 import { formatDate, formatTime, toDateStr } from '../../../shared/utils/formatDate'
 
 export default function MySchedulePage({ profile }) {
   const [appointments, setAppointments] = useState([])
+  const [entries, setEntries] = useState([])   // tasks and time off from the planner
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
 
   function load() {
+    fetchMyPlannerEntries(profile.id).then(setEntries).catch(() => {})
     return fetchMyAppointments(profile.id)
       .then(data => setAppointments(data.filter(a => a.status !== 'cancelled' && a.status !== 'declined')))
       .catch(() => {})
@@ -29,7 +32,16 @@ export default function MySchedulePage({ profile }) {
     return acc
   }, {})
 
-  const days = Object.keys(groups).sort((a, b) => b.localeCompare(a))
+  // Time off that already started sits under today, so it isn't lost in the past.
+  const entryGroups = entries.reduce((acc, entry) => {
+    const start = toDateStr(entry.start_at)
+    const today = toDateStr(new Date())
+    const key = start < today && toDateStr(entry.end_at) >= today ? today : start
+    acc[key] = [...(acc[key] || []), entry]
+    return acc
+  }, {})
+
+  const days = [...new Set([...Object.keys(groups), ...Object.keys(entryGroups)])].sort((a, b) => b.localeCompare(a))
 
   const todayStr = toDateStr(new Date())
   const now = new Date()
@@ -69,7 +81,16 @@ export default function MySchedulePage({ profile }) {
         <div key={day}>
           <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">{formatDate(day)}</p>
           <div className="space-y-2">
-            {groups[day].map(appt => (
+            {(entryGroups[day] || []).map(entry => (
+              <div key={entry.id} className="bg-white rounded-xl border border-gray-200 p-3">
+                <p className="text-sm font-semibold text-gray-900">
+                  {entry.kind === 'task' ? 'Task' : 'Time off'}: {entry.title}{entry.is_done ? ' (done)' : ''}
+                </p>
+                <p className="text-xs text-gray-500">{entryWhen(entry)}</p>
+                {entry.notes && <p className="text-xs text-gray-500 mt-1 whitespace-pre-line">{entry.notes}</p>}
+              </div>
+            ))}
+            {(groups[day] || []).map(appt => (
               <button
                 key={appt.id}
                 onClick={() => navigate(`/jobs/${appt.id}`)}

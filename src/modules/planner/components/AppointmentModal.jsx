@@ -38,7 +38,8 @@ export default function AppointmentModal({
   appointment = null,   // pass for edit mode
   presetJobId = null,
   presetDate  = null,
-  presetStartHour = 9,
+  presetStart = '09:00',   // "HH:mm"
+  presetEnd   = '10:00',
   presetTechId = null,
 }) {
   const isEdit = !!appointment
@@ -53,8 +54,6 @@ export default function AppointmentModal({
   // Local (SAST) date, not the UTC date toISOString() gives — between
   // 00:00 and 02:00 that was still "yesterday".
   const defaultDate  = presetDate || localDateStr(new Date())
-  const defaultStart = `${String(presetStartHour).padStart(2, '0')}:00`
-  const defaultEnd   = `${String(presetStartHour + 1).padStart(2, '0')}:00`
 
   const [form, setForm] = useState({
     job_id:         presetJobId || appointment?.job_id || '',
@@ -63,10 +62,10 @@ export default function AppointmentModal({
       : defaultDate,
     start_time:     appointment
       ? new Date(appointment.scheduled_start).toTimeString().slice(0, 5)
-      : defaultStart,
+      : presetStart,
     end_time:       appointment
       ? new Date(appointment.scheduled_end).toTimeString().slice(0, 5)
-      : defaultEnd,
+      : presetEnd,
     status:         appointment?.status || 'not_dispatched',
     notes:          appointment?.notes || '',
     technician_ids: appointment

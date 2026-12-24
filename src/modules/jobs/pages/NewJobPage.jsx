@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { createJob, emailCustomerJobBooked } from '../services/jobService'
 import { supabase } from '../../../lib/supabase'
@@ -128,6 +128,12 @@ const BLANK_SITE = {
 
 export default function NewJobPage() {
   const navigate = useNavigate()
+  // Set when opened by right-clicking the Time Planner: { techId, date, start, end }.
+  // The visit is filled in from it, and Save / Back return to that day.
+  const planner = useLocation().state?.planner || null
+  const leave = notice => planner
+    ? navigate('/planner/time', { state: { date: planner.date, notice } })
+    : navigate('/jobs/active', { state: notice ? { notice } : undefined })
   const [saving,    setSaving]    = useState(false)
   const [error,     setError]     = useState(null)
   const [contacts,  setContacts]  = useState([])
@@ -151,7 +157,7 @@ export default function NewJobPage() {
   const [customerTypes,   setCustomerTypes]   = useState(BASE_CUSTOMER_TYPES)
   const [regions,         setRegions]         = useState(GAUTENG_REGIONS)
 
-  const startDate = today()
+  const startDate = planner?.date || today()
 
   // Appoint technicians straight from this form: ticking anyone books a visit
   // (an appointment) for them as soon as the job is saved, the same as the
@@ -159,10 +165,10 @@ export default function NewJobPage() {
   const { profiles } = useProfiles()
   const technicians = profiles.filter(p => (p.division || 'plumbing') === 'plumbing')
   const [appt, setAppt] = useState({
-    technician_ids: [],
+    technician_ids: planner?.techId ? [planner.techId] : [],
     date:           startDate,
-    start_time:     '08:00',
-    end_time:       '09:00',
+    start_time:     planner?.start || '08:00',
+    end_time:       planner?.end || '09:00',
     notes:          '',
   })
   // Once the visit's own date/time is changed by hand, "Scheduled For" stops
@@ -200,7 +206,7 @@ export default function NewJobPage() {
     sms_alert:        false,
     start_date:       startDate,
     complete_by:      addDays(startDate, getSettings().jobs.completeByDays),
-    scheduled_for:    '',
+    scheduled_for:    planner ? `${planner.date}T${planner.start}` : '',
     title:            '',
     description:      '',
     notes:            '',
@@ -456,7 +462,7 @@ export default function NewJobPage() {
       const notice = notes.length
         ? { kind: failed ? 'warning' : 'success', text: `Job saved. ${notes.join(' ')}` }
         : null
-      navigate('/jobs/active', { state: notice ? { notice } : undefined })
+      leave(notice || (planner ? { kind: 'success', text: 'Job saved.' } : null))
     } catch (err) {
       setError(err.message || 'Failed to save job')
       setSaving(false)
@@ -479,7 +485,7 @@ export default function NewJobPage() {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/jobs/active')}
+            onClick={() => leave()}
             className="flex items-center gap-2 bg-blue-500 text-white px-5 py-2 rounded text-sm font-semibold hover:bg-blue-600"
           >
             ← Back
