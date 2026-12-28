@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { createQuote } from '../services/quoteService'
 import CustomerPicker from '../../../shared/components/CustomerPicker'
+import NewCustomerModal from '../../customers/components/NewCustomerModal'
+import { useCustomerSiteFill, BLANK_SITE } from '../../customers/hooks/useCustomerSiteFill'
 import { useProfiles } from '../../../shared/hooks/useProfiles'
 import { useItems } from '../hooks/useItems'
 import LineItemsEditor from '../components/LineItemsEditor'
@@ -23,9 +25,11 @@ const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:
 export default function NewQuotePage() {
   const navigate = useNavigate()
   const { profiles } = useProfiles()
-  const { items: catalogue } = useItems()
+  const { items: catalogue, reload: reloadCatalogue } = useItems()
   const [saving, setSaving] = useState(false)
   const [error,  setError]  = useState(null)
+
+  const [addingCustomer, setAddingCustomer] = useState(false)
 
   const issueDate = today()
 
@@ -35,16 +39,14 @@ export default function NewQuotePage() {
     title: '',
     issue_date: issueDate,
     valid_until: addDays(issueDate, getSettings().quotes.validDays),
-    site_address: '',
-    site_city: '',
-    site_county: '',
-    site_postcode: '',
+    ...BLANK_SITE,
     notes: getSettings().documents.quote.defaultNotes,
     terms: getSettings().documents.quote.defaultTerms,
     status: 'draft',
   })
 
   const [lineItems, setLineItems] = useState([])
+  const selectCustomer = useCustomerSiteFill(setForm, setError)
 
   function set(field, value) {
     setForm(prev => ({ ...prev, [field]: value }))
@@ -103,7 +105,14 @@ export default function NewQuotePage() {
                 <label className="block text-xs font-medium text-gray-500 mb-1">
                   Customer <span className="text-red-500">*</span>
                 </label>
-                <CustomerPicker required value={form.customer_id} onChange={id => set('customer_id', id)} className={inputCls} />
+                <div className="flex gap-2">
+                  <CustomerPicker required value={form.customer_id} onChange={id => selectCustomer(id)} className={inputCls} />
+                  <button type="button" onClick={() => setAddingCustomer(true)}
+                    title="Add new customer" aria-label="Add new customer"
+                    className="flex-none w-9 h-9 flex items-center justify-center rounded border border-blue-400 bg-blue-50 text-blue-600 hover:bg-blue-100 text-lg font-bold transition-colors">
+                    +
+                  </button>
+                </div>
               </div>
 
               <div className="col-span-2">
@@ -159,7 +168,7 @@ export default function NewQuotePage() {
           </div>
         </div>
 
-        <LineItemsEditor items={lineItems} catalogue={catalogue} onChange={setLineItems} />
+        <LineItemsEditor items={lineItems} catalogue={catalogue} onChange={setLineItems} onCatalogueItemCreated={reloadCatalogue} />
 
         <div className="grid grid-cols-2 gap-6">
           <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2">
@@ -174,6 +183,13 @@ export default function NewQuotePage() {
           </div>
         </div>
       </form>
+
+      {addingCustomer && (
+        <NewCustomerModal
+          onCreated={customer => selectCustomer(customer.id, customer)}
+          onClose={() => setAddingCustomer(false)}
+        />
+      )}
     </PageContainer>
   )
 }

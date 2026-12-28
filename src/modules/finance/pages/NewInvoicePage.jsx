@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import { createInvoice } from '../services/invoiceService'
 import CustomerPicker from '../../../shared/components/CustomerPicker'
 import NewCustomerModal from '../../customers/components/NewCustomerModal'
-import { fetchCustomer } from '../../customers/services/customerService'
+import { useCustomerSiteFill, BLANK_SITE } from '../../customers/hooks/useCustomerSiteFill'
 import { useItems } from '../../quotes/hooks/useItems'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import { getSettings } from '../../settings/settingsStore'
@@ -21,15 +21,6 @@ function addDays(dateStr, n) {
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
-// The customer's saved address, as the invoice's Site Address fields.
-const siteFromCustomer = c => ({
-  site_address: c?.address || '',
-  site_city: c?.city || '',
-  site_county: c?.county || '',
-  site_postcode: c?.postcode || '',
-})
-const BLANK_SITE = siteFromCustomer(null)
-
 export default function NewInvoicePage() {
   const navigate = useNavigate()
   const { items: catalogue, reload: reloadCatalogue } = useItems()
@@ -37,9 +28,6 @@ export default function NewInvoicePage() {
   const [error,  setError]  = useState(null)
 
   const [addingCustomer, setAddingCustomer] = useState(false)
-  // What the last customer filled into Site Address, and who was picked last.
-  const filledSite = useRef(BLANK_SITE)
-  const pickedCustomer = useRef('')
 
   const issueDate = today()
 
@@ -55,34 +43,10 @@ export default function NewInvoicePage() {
   })
 
   const [lineItems, setLineItems] = useState([])
+  const selectCustomer = useCustomerSiteFill(setForm, setError)
 
   function set(field, value) {
     setForm(prev => ({ ...prev, [field]: value }))
-  }
-
-  // Picking a customer fills Site Address from their details. An address typed
-  // by hand is kept; one filled in from the previous customer is replaced.
-  function fillSite(customer) {
-    const site = siteFromCustomer(customer)
-    const previous = filledSite.current
-    filledSite.current = site
-    setForm(prev => {
-      const typed = Object.keys(site).some(k => prev[k] !== previous[k])
-      const blank = Object.keys(site).every(k => !prev[k].trim())
-      return typed && !blank ? prev : { ...prev, ...site }
-    })
-  }
-
-  async function selectCustomer(id, customer = null) {
-    pickedCustomer.current = id
-    set('customer_id', id)
-    try {
-      const details = customer ?? (id ? await fetchCustomer(id) : null)
-      // A slow reply for an earlier pick must not overwrite the newer one.
-      if (pickedCustomer.current === id) fillSite(details)
-    } catch (err) {
-      if (pickedCustomer.current === id) setError(`Could not load the customer's address: ${err.message}`)
-    }
   }
 
   async function handleSubmit(e) {
