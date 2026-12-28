@@ -1,4 +1,5 @@
 import { pdfSettings } from './pdfTemplate'
+import { INVOICE_DEFAULT_TERMS } from '../../settings/documentDefaults'
 
 const MARGIN = 40
 const PAGE_W = 595.28  // A4 pt
@@ -20,6 +21,23 @@ export function parseTermsMarkup(text) {
     if (line.startsWith('! ')) return { type: 'paragraph', red: true, text: line.slice(2).trim() }
     return { type: 'paragraph', text: line.trim() }
   })
+}
+
+// Whether a record's own Terms box already carries the company terms and/or the
+// banking details, so the standard page doesn't print them a second time. Any
+// one long paragraph in common counts, so an edited copy is still recognised.
+export function termsAlreadyIn(recordTerms, tpl) {
+  const flat = str => String(str ?? '').replace(/\s+/g, ' ').trim()
+  const own = flat(recordTerms)
+  const paragraphs = [tpl.defaultTerms, tpl.termsText, INVOICE_DEFAULT_TERMS]
+    .flatMap(text => parseTermsMarkup(text))
+    .map(b => flat(b.text))
+    .filter(p => p.length > 80)
+  const bank = flat(pdfSettings().company.banking)
+  return {
+    terms: paragraphs.some(p => own.includes(p)),
+    banking: Boolean(bank) && own.includes(bank),
+  }
 }
 
 // The company's standard T's & C's (and, if switched on, banking details) on

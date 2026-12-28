@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { loadBrandingImages, drawPdfHeader, drawTermsPage, drawTextLines, sectionHeading } from './pdfHeader'
 import { docTemplate, drawFooters, hexToRgb } from './pdfTemplate'
-import { drawStandardTermsPage } from './standardTermsPage'
+import { drawStandardTermsPage, termsAlreadyIn } from './standardTermsPage'
 
 const MARGIN = 40
 const PAGE_W = 595.28 // A4 pt
@@ -189,9 +189,13 @@ export async function buildSalesDocPdf({ kind, record, ref, lineItems, technicia
     drawTermsPage(doc, record.terms, { marginX: MARGIN, pageW: PAGE_W, pageH: PAGE_H })
   }
 
-  // ── The company's standard T&Cs (+ banking details) ─────────────────────
-  if (tpl.termsEnabled || tpl.showBanking) {
-    drawStandardTermsPage(doc, tpl.termsEnabled ? tpl.termsText : '', { banking: tpl.showBanking })
+  // ── The company's standard T&Cs (+ banking details), unless an invoice's
+  // own terms above already say the same ───────────────────────────────────
+  const already = kind === 'invoice' ? termsAlreadyIn(record.terms, tpl) : { terms: false, banking: false }
+  const addTerms = tpl.termsEnabled && !already.terms
+  const addBanking = tpl.showBanking && !already.banking
+  if (addTerms || addBanking) {
+    drawStandardTermsPage(doc, addTerms ? tpl.termsText : '', { banking: addBanking })
   }
 
   drawFooters(doc, tpl, { marginX: MARGIN, pageW: PAGE_W, pageH: PAGE_H })

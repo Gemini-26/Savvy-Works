@@ -97,7 +97,7 @@ export default function InvoiceDetailPage() {
   const { id }   = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const { items: catalogue } = useItems()
+  const { items: catalogue, reload: reloadCatalogue } = useItems()
 
   // Set by the job page's "Create Invoice" so the admin lands here knowing
   // the Materials came across and that previewing/sending is the next step.
@@ -742,7 +742,7 @@ export default function InvoiceDetailPage() {
             </div>
           </div>
         ) : (
-          <LineItemsEditor items={lineItems} catalogue={catalogue} onChange={setLineItems} />
+          <LineItemsEditor items={lineItems} catalogue={catalogue} onChange={setLineItems} onCatalogueItemCreated={reloadCatalogue} />
         )}
 
         <div className="grid grid-cols-2 gap-6">
@@ -757,7 +757,7 @@ export default function InvoiceDetailPage() {
             <h2 className="text-sm font-bold text-blue-600 uppercase tracking-wider border-b border-gray-100 pb-2">Terms</h2>
             {ro
               ? <p className="text-sm text-gray-800 whitespace-pre-line">{form.terms || '—'}</p>
-              : <textarea rows={3} value={form.terms || ''} onChange={e => set('terms', e.target.value)} className={inputCls + ' resize-none'} />
+              : <textarea rows={12} value={form.terms || ''} onChange={e => set('terms', e.target.value)} className={inputCls + ' resize-y'} />
             }
           </div>
         </div>

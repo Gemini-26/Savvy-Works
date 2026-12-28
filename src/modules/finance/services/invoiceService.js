@@ -324,6 +324,15 @@ export async function createInvoiceFromJob(job) {
   })
   if (rpcError) throw rpcError
 
+  // Same pre-filled terms as the New Invoice page, only when this call made the
+  // invoice. Missing terms must not stop the technician finishing the job.
+  const { defaultTerms } = getSettings().documents.invoice
+  if (defaultTerms && invoice.invoice_ref === invoice_ref && !invoice.terms) {
+    const { error: termsError } = await supabase.from('invoices').update({ terms: defaultTerms }).eq('id', invoice.id)
+    if (termsError) console.warn('Could not pre-fill the invoice terms', termsError)
+    else invoice.terms = defaultTerms
+  }
+
   // The RPC may have found an invoice rather than created one, so this only
   // fills it if it is still empty — it never duplicates existing lines.
   await fillInvoiceFromJob(invoice.id, job)

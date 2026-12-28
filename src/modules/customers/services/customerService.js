@@ -50,12 +50,16 @@ function withNormalizedPhones(record) {
   return out
 }
 
+// Returns the new row so callers (e.g. the "+" on an invoice) can select it.
 export async function createCustomer(customer) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('customers')
     .insert([withNormalizedPhones(customer)])
+    .select()
+    .single()
 
   if (error) throw error
+  return data
 }
 
 export async function updateCustomer(id, updates) {
