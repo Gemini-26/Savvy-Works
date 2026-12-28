@@ -186,7 +186,7 @@ export async function buildSalesDocPdf({ kind, record, ref, lineItems, technicia
   // ── This record's own terms — own page(s), since this is usually several
   // paragraphs that would otherwise overflow off the page ──────────────────
   if (record.terms) {
-    drawTermsPage(doc, record.terms, { marginX: MARGIN, pageW: PAGE_W, pageH: PAGE_H })
+    drawTermsPage(doc, record.terms, { marginX: MARGIN, pageW: PAGE_W, pageH: PAGE_H, styled: true })
   }
 
   // ── The company's standard T&Cs (+ banking details), unless an invoice's

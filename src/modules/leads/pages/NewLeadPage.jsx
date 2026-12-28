@@ -272,11 +272,11 @@ export default function NewLeadPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-500 mb-1">County</label>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Province</label>
               <input
                 value={form.county}
                 onChange={e => set('county', e.target.value)}
-                placeholder="County / Province"
+                placeholder="Province"
                 className="w-full px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>

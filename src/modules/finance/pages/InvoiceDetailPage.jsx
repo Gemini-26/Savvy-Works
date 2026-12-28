@@ -10,6 +10,7 @@ import {
 import { buildWhatsappLink } from '../../../shared/utils/whatsapp'
 import CustomerPicker from '../../../shared/components/CustomerPicker'
 import { useItems } from '../../quotes/hooks/useItems'
+import { TermsBox, TermsText } from '../components/TermsText'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import SageInvoiceBox from '../components/SageInvoiceBox'
 import XeroInvoiceBox from '../components/XeroInvoiceBox'
@@ -640,7 +641,7 @@ export default function InvoiceDetailPage() {
               }
             </Field>
 
-            <Field label="County">
+            <Field label="Province">
               {ro
                 ? <p className="py-1.5 text-sm text-gray-800">{form.site_county || '—'}</p>
                 : <input value={form.site_county || ''} onChange={e => set('site_county', e.target.value)} className={inputCls} />
@@ -764,8 +765,8 @@ export default function InvoiceDetailPage() {
           <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2">
             <h2 className="text-sm font-bold text-blue-600 uppercase tracking-wider border-b border-gray-100 pb-2">Terms</h2>
             {ro
-              ? <p className="text-sm text-gray-800 whitespace-pre-line">{form.terms || '—'}</p>
-              : <textarea rows={12} value={form.terms || ''} onChange={e => set('terms', e.target.value)} className={inputCls + ' resize-y'} />
+              ? <TermsText text={form.terms} />
+              : <TermsBox value={form.terms} onChange={v => set('terms', v)} />
             }
           </div>
         </div>

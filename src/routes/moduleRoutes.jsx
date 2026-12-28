@@ -1,5 +1,6 @@
 import Soon from '../shared/components/Soon'
 import GeneralSettingsPage from '../modules/settings/pages/GeneralSettingsPage'
+import ChangeLogPage from '../modules/settings/pages/ChangeLogPage'
 import CustomersPage from '../modules/customers/pages/CustomersPage'
 import NewCustomerPage from '../modules/customers/pages/NewCustomerPage'
 import CustomerDetailPage from '../modules/customers/pages/CustomerDetailPage'
@@ -276,6 +277,7 @@ export const moduleRoutes = [
 
   // ── Settings ──────────────────────────────────────────────────────────────
   { path: 'settings/general',   element: <GeneralSettingsPage />, title: 'General Settings' },
+  { path: 'settings/change-log', element: <ChangeLogPage />, title: 'Change Log' },
   { path: 'settings/jobs',      title: 'Job Settings' },
   { path: 'settings/quotes',    title: 'Quote Settings' },
   { path: 'settings/invoices',  title: 'Invoice Settings' },

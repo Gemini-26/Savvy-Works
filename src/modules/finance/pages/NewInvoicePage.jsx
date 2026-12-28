@@ -6,6 +6,7 @@ import CustomerPicker from '../../../shared/components/CustomerPicker'
 import NewCustomerModal from '../../customers/components/NewCustomerModal'
 import { useCustomerSiteFill, BLANK_SITE } from '../../customers/hooks/useCustomerSiteFill'
 import { useItems } from '../../quotes/hooks/useItems'
+import { TermsBox } from '../components/TermsText'
 import LineItemsEditor from '../../quotes/components/LineItemsEditor'
 import { getSettings } from '../../settings/settingsStore'
 
@@ -143,7 +144,7 @@ export default function NewInvoicePage() {
                 <input value={form.site_city} onChange={e => set('site_city', e.target.value)} className={inputCls} />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">County</label>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Province</label>
                 <input value={form.site_county} onChange={e => set('site_county', e.target.value)} className={inputCls} />
               </div>
               <div className="col-span-2">
@@ -164,8 +165,8 @@ export default function NewInvoicePage() {
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-2">
             <h2 className="text-sm font-bold text-blue-600 uppercase tracking-wider border-b border-gray-100 pb-2">Terms</h2>
-            <textarea rows={12} value={form.terms} onChange={e => set('terms', e.target.value)}
-              placeholder="Payment terms, banking details, etc…" className={inputCls + ' resize-y'} />
+            <TermsBox value={form.terms} onChange={v => set('terms', v)}
+              placeholder="Payment terms, banking details, etc…" />
           </div>
         </div>
       </form>

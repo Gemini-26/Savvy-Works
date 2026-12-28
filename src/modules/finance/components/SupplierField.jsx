@@ -64,7 +64,7 @@ export default function SupplierField({ value, onChange }) {
         <input placeholder="Address" value={draft.address} onChange={e => setDraftField('address', e.target.value)} className={inputCls} />
         <div className="grid grid-cols-3 gap-2">
           <input placeholder="City" value={draft.city} onChange={e => setDraftField('city', e.target.value)} className={inputCls} />
-          <input placeholder="County" value={draft.county} onChange={e => setDraftField('county', e.target.value)} className={inputCls} />
+          <input placeholder="Province" value={draft.county} onChange={e => setDraftField('county', e.target.value)} className={inputCls} />
           <input placeholder="Postcode" value={draft.postcode} onChange={e => setDraftField('postcode', e.target.value)} className={inputCls} />
         </div>
         <div className="flex gap-2 pt-1">
@@ -120,7 +120,7 @@ export default function SupplierField({ value, onChange }) {
           </div>
           <div className="grid grid-cols-3 gap-2">
             {box('supplier_city', 'City')}
-            {box('supplier_county', 'County')}
+            {box('supplier_county', 'Province')}
             {box('supplier_postcode', 'Postcode')}
           </div>
           <div className="grid grid-cols-2 gap-2">

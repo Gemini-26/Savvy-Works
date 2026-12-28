@@ -305,6 +305,7 @@ export const NAV = [
         heading: 'General',
         items: [
           { label: 'General Settings',  path: '/settings/general' },
+          { label: 'Change Log',        path: '/settings/change-log' },
           { label: 'Change Requests',   path: '/settings/change-requests' },
           { label: 'Digital Documents', path: '/settings/documents' },
           { label: 'Questionnaires',    path: '/settings/questionnaires' },

@@ -1,4 +1,5 @@
 import { pdfSettings, hexToRgb } from './pdfTemplate'
+import { styleTermsLines } from './termsStyle'
 
 const BRANDING = {
   logo:  { url: '/branding/logo.png',  format: 'PNG' },
@@ -164,7 +165,8 @@ export function sectionHeading(doc, tpl, text, x, y) {
 // extra pages instead of overflowing off whatever page it was appended to.
 // Shared by every PDF (quote / invoice / purchase order / job) that has a
 // free-text field long enough to need this.
-export function drawTermsPage(doc, text, { marginX, pageW, pageH, heading } = {}) {
+// `styled` (quotes and invoices) prints the payment terms in red and headings bold.
+export function drawTermsPage(doc, text, { marginX, pageW, pageH, heading, styled = false } = {}) {
   const contentW = pageW - marginX * 2
   doc.addPage()
   let y = marginX
@@ -181,9 +183,12 @@ export function drawTermsPage(doc, text, { marginX, pageW, pageH, heading } = {}
   doc.setFontSize(9)
   doc.setTextColor(20, 20, 20)
 
-  text.split('\n').forEach(rawLine => {
-    if (!rawLine.trim()) { y += 8; return }
-    doc.splitTextToSize(rawLine, contentW).forEach(line => {
+  const lines = styled ? styleTermsLines(text) : text.split('\n').map(line => ({ text: line }))
+  lines.forEach(line => {
+    if (!line.text.trim()) { y += 8; return }
+    doc.setFont('helvetica', line.heading ? 'bold' : 'normal')
+    doc.setTextColor(...(line.red ? [190, 20, 20] : [20, 20, 20]))
+    doc.splitTextToSize(line.text, contentW).forEach(line => {
       if (y > pageH - marginX) { doc.addPage(); y = marginX }
       doc.text(line, marginX, y)
       y += 13

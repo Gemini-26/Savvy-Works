@@ -1077,7 +1077,7 @@ export default function JobDetailPage() {
                 }
               </Field>
 
-              <Field label="County">
+              <Field label="Province">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.site_county || '—'}</p>
                   : <input value={form.site_county} onChange={e => set('site_county', e.target.value)} className={inputCls} />

@@ -285,7 +285,7 @@ export default function LeadDetailPage() {
                 }
               </Field>
 
-              <Field label="County">
+              <Field label="Province">
                 {ro
                   ? <p className="py-1.5 text-sm text-gray-800">{form.county || '—'}</p>
                   : <input value={form.county || ''} onChange={e => set('county', e.target.value)} className={inputCls} />
