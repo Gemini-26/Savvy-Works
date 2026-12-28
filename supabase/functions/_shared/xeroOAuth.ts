@@ -19,8 +19,10 @@ export const XERO_REDIRECT_URI = env('XERO_REDIRECT_URI') ||
   `${env('SUPABASE_URL').replace(/\/+$/, '')}/functions/v1/xero-oauth-callback`
 export const XERO_APP_URL = (env('XERO_APP_URL') || 'https://works.savvyplumbing.co.za').replace(/\/+$/, '')
 
-// Only what sending invoices needs: no bank, payment or report access.
-const SCOPE = 'offline_access accounting.invoices accounting.contacts accounting.settings.read'
+// Only what sending invoices and recording payments needs: no bank
+// transactions or reports. Someone who connected before payments were added
+// has a sign-in without accounting.payments until they press Reconnect.
+const SCOPE = 'offline_access accounting.invoices accounting.payments accounting.contacts accounting.settings.read'
 const STATE_TTL_MINUTES = 15
 
 export const xeroSecrets = () => ({ clientId: !!CLIENT_ID, clientSecret: !!CLIENT_SECRET })
@@ -49,7 +51,7 @@ export async function buildAuthorizeUrl(db: Db, companyId: string, profileId: st
   return url.toString()
 }
 
-type TokenReply = { access_token?: string, refresh_token?: string, expires_in?: number, error?: string, error_description?: string }
+type TokenReply = { access_token?: string, refresh_token?: string, expires_in?: number, scope?: string, error?: string, error_description?: string }
 
 function identityPost(path: string, params: Record<string, string>) {
   return fetch(`https://identity.xero.com/connect/${path}`, {
@@ -87,6 +89,7 @@ async function tokenRequest(params: Record<string, string>) {
     access_token: body.access_token,
     refresh_token: body.refresh_token,
     expires_at: new Date(Date.now() + (Number(body.expires_in) || 1800) * 1000).toISOString(),
+    ...(body.scope ? { scope: body.scope } : {}),
   }
 }
 
@@ -102,7 +105,7 @@ export async function finishConnect(db: Db, state: string, code: string) {
   const { data: who } = await db.from('profiles').select('full_name').eq('id', row.profile_id).maybeSingle()
   const name = (who?.full_name as string) || 'An admin'
   const { error } = await db.from('xero_oauth_tokens').upsert({
-    company_id: row.company_id, ...tokens,
+    company_id: row.company_id, scope: SCOPE, ...tokens,
     connected_by: row.profile_id, connected_by_name: name,
     connected_at: new Date().toISOString(), refreshed_at: null,
   }, { onConflict: 'company_id' })
@@ -140,8 +143,8 @@ export async function bearerToken(db: Db, companyId: string): Promise<string> {
 }
 
 export async function connectionStatus(db: Db, companyId: string) {
-  const { data } = await db.from('xero_oauth_tokens').select('connected_by_name, connected_at').eq('company_id', companyId).maybeSingle()
-  return { connected: !!data, connectedBy: data?.connected_by_name ?? null, connectedAt: data?.connected_at ?? null }
+  const { data } = await db.from('xero_oauth_tokens').select('connected_by_name, connected_at, scope').eq('company_id', companyId).maybeSingle()
+  return { connected: !!data, connectedBy: data?.connected_by_name ?? null, connectedAt: data?.connected_at ?? null, scope: (data?.scope ?? '') as string }
 }
 
 // Forgets the sign-in here and tells Xero to cancel it. Returns whether Xero

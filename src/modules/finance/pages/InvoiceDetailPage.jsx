@@ -123,6 +123,7 @@ export default function InvoiceDetailPage() {
   const [showRefund,    setShowRefund]    = useState(false)
   const [refundReason,  setRefundReason]  = useState('')
   const [actionBusy,    setActionBusy]    = useState(false)
+  const [moneyKey, setMoneyKey] = useState(0)   // bumped to re-read the SavvySage box
   // Fingerprint of the lines as last loaded, to spot whether a save changed them.
   const loadedLines = useRef('[]')
 
@@ -150,6 +151,13 @@ export default function InvoiceDetailPage() {
         fetchInvoiceEvents(id).then(setEvents).catch(() => setEvents([]))
       })
       .catch(err => { setError(err.message); setLoading(false) })
+  }
+
+  // After Xero brought a payment in or took one out: no loading screen, so the
+  // message in the Xero box stays.
+  function refreshStatus() {
+    fetchInvoice(id).then(data => { setForm(data); setMoneyKey(k => k + 1) }).catch(() => {})
+    fetchInvoiceEvents(id).then(setEvents).catch(() => {})
   }
 
   function set(field, value) {
@@ -499,11 +507,11 @@ export default function InvoiceDetailPage() {
         </div>
       )}
 
-      {ro && <InvoiceMoneyBox invoice={form} onChanged={load} />}
+      {ro && <InvoiceMoneyBox key={moneyKey} invoice={form} onChanged={load} />}
 
       {/* Send to Xero (admins); the Sage box shows only until Xero is set up.
           Hidden while editing, so it always sends the saved invoice. */}
-      {ro && <XeroInvoiceBox invoice={form} fallback={<SageInvoiceBox invoice={form} />} />}
+      {ro && <XeroInvoiceBox invoice={form} onChanged={refreshStatus} fallback={<SageInvoiceBox invoice={form} />} />}
 
       {/* Send to customer — available for drafts too: an admin-created invoice
           starts as a draft, and sending it is what makes it live. Hidden while

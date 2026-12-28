@@ -11,19 +11,26 @@
 //   save_settings { ... }        organisation, sales account, tax rates
 //   send_invoice { invoiceId, allowDraft?, contactId?, createNewContact? }
 //   check_invoice { invoiceId }  look the invoice up in Xero and correct our
-//                                record (also frees a send that never finished)
+//                                record (also frees a send that never finished),
+//                                then bring its payments in line
+//   sync_payments                payments both ways for every invoice; also
+//                                called by the database every 15 minutes with
+//                                the x-cron-secret header instead of a login
+//   payment_action { linkId, retry? }  an admin dealt with a flagged payment
 //
 // Invoices are created with PUT (create only), never POST: POST would silently
 // overwrite a Xero invoice that already has the same number.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
-  contactBody, describeXeroFailure, firstEmail, invoiceBody, matchContact, ourNumber, PayloadError, searchName,
+  contactBody, firstEmail, invoiceBody, matchContact, ourNumber, PayloadError, searchName,
   type XeroContact, type XeroSettings,
 } from './payload.ts'
 import {
-  bearerToken, buildAuthorizeUrl, connectionStatus, disconnect, XERO_APP_URL, XeroAuthError, xeroSecrets,
+  buildAuthorizeUrl, connectionStatus, disconnect, XERO_APP_URL, XeroAuthError, xeroSecrets,
 } from '../_shared/xeroOAuth.ts'
+import { xeroCall, XeroError, XeroUnreachable } from '../_shared/xeroApi.ts'
+import { PAYMENTS_SCOPE, type Result, syncCompany, syncInvoice } from '../_shared/xeroPayments.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -34,7 +41,7 @@ const db = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABA
   auth: { autoRefreshToken: false, persistSession: false },
 })
 
-const API = 'https://api.xero.com/api.xro/2.0/'
+const cronSecret = Deno.env.get('CRON_SECRET') ?? ''
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 // A send still marked 'sending' after this long has certainly stopped running.
 const UNFINISHED_AFTER_MS = 5 * 60_000
@@ -48,6 +55,13 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }
 
+function sameSecret(a: string, b: string) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
 class HttpError extends Error {
   status: number
   extra: Row
@@ -55,15 +69,6 @@ class HttpError extends Error {
     super(message); this.status = status; this.extra = extra
   }
 }
-
-// Xero answered, but not with a 2xx.
-class XeroError extends Error {
-  status: number
-  constructor(status: number, message: string) { super(message); this.status = status }
-}
-
-// No usable answer: Xero may or may not have done it.
-class XeroUnreachable extends Error {}
 
 type Caller = { profileId: string, companyId: string, fullName: string }
 
@@ -90,36 +95,11 @@ async function log(caller: Caller, action: string, ok: boolean, message: string,
 
 // ── Talking to Xero ─────────────────────────────────────────────────────────
 
-async function xeroFetch(caller: Caller, method: 'GET' | 'PUT', url: URL, tenantId?: string, body?: unknown) {
-  const token = await bearerToken(db, caller.companyId)
-  let res: Response, text: string
-  try {
-    res = await fetch(url, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`, Accept: 'application/json',
-        ...(tenantId ? { 'Xero-tenant-id': tenantId } : {}),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
-    })
-    text = await res.text()
-  } catch (e) {
-    throw new XeroUnreachable(`Could not reach Xero (${(e as Error).name === 'TimeoutError' ? 'no answer in 30 seconds' : (e as Error).message}).`)
-  }
-  if (!res.ok) throw new XeroError(res.status, describeXeroFailure(res.status, text, res.headers.get('X-Rate-Limit-Problem')))
-  try { return JSON.parse(text) } catch { throw new XeroUnreachable('Xero sent an answer that could not be read.') }
-}
-
-function api(caller: Caller, tenantId: string, method: 'GET' | 'PUT', path: string, query: Record<string, string> = {}, body?: unknown) {
-  const url = new URL(path, API)
-  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v)
-  return xeroFetch(caller, method, url, tenantId, body)
-}
+const api = (caller: Caller, tenantId: string, method: 'GET' | 'PUT', path: string, query: Record<string, string> = {}, body?: unknown) =>
+  xeroCall(db, caller.companyId, method, path, { tenantId, query, body })
 
 async function listTenants(caller: Caller) {
-  const rows = await xeroFetch(caller, 'GET', new URL('https://api.xero.com/connections')) as Row[]
+  const rows = await xeroCall(db, caller.companyId, 'GET', 'https://api.xero.com/connections') as Row[]
   return rows.filter(t => t.tenantType === 'ORGANISATION').map(t => ({ id: String(t.tenantId), name: String(t.tenantName ?? 'Unnamed') }))
 }
 
@@ -272,7 +252,7 @@ async function sendInvoice(caller: Caller, body: Row) {
   }
 
   const { error: saveError } = await mine(db.from('xero_invoice_links')
-    .update({ ...sentFields(created), sent_at: new Date().toISOString() }))
+    .update({ ...sentFields(created), sent_at: new Date().toISOString(), needs_check_at: new Date().toISOString() }))
   // The claim stays, so it can't go twice; Check in Xero repairs the record.
   if (saveError) throw new Error(`The invoice is in Xero, but that could not be saved here (${saveError.message}). Press Check in Xero.`)
   await log(caller, 'send_invoice', true, `Sent ${number} to Xero as a draft (${settings.tenant_name}).`, ids)
@@ -310,14 +290,80 @@ async function checkInvoice(caller: Caller, body: Row) {
     const { error } = await mine.update({ ...sentFields(found), sent_at: link.sent_at ?? link.started_at })
       .eq('invoice_id', inv.id).eq('tenant_id', tenantId)
     if (error) throw new Error(error.message)
-    return { ok: true, message: `It is in Xero (${String(found.Status ?? '').toLowerCase()}).` }
+    let payments = ''
+    if (settings.payment_account_id) {
+      const r = newResult()
+      payments = await syncInvoice(db, settings, inv.id, r) ? ` ${paymentSummary(r)}` : ' Its payments are being checked right now.'
+    }
+    return { ok: true, message: `It is in Xero (${String(found.Status ?? '').toLowerCase()}).${payments}` }
   }
   // Only remove the exact row we looked at.
   const { error: delError } = await mine.delete().eq('invoice_id', inv.id).eq('tenant_id', tenantId).eq('started_at', link.started_at)
   if (delError) throw new Error(delError.message)
+  // A new copy in Xero needs its PayFast payments again.
+  const { error: payError } = await db.from('xero_payment_links').delete()
+    .eq('invoice_id', inv.id).eq('tenant_id', tenantId).eq('direction', 'to_xero')
+  if (payError) throw new Error(payError.message)
   const message = 'It is not in Xero (never arrived, or was deleted there), so it can be sent again.'
   await log(caller, 'check_invoice', true, message, { invoiceId: inv.id })
   return { ok: true, message }
+}
+
+// ── Payments ────────────────────────────────────────────────────────────────
+
+const newResult = (): Result => ({ sent: 0, received: 0, attention: 0, checked: 0, problems: [] })
+
+function paymentSummary(r: Result) {
+  const n = (count: number, what: string) => `${count} payment${count === 1 ? '' : 's'} ${what}`
+  const parts = [
+    r.sent && n(r.sent, 'recorded in Xero'), r.received && n(r.received, 'brought in from Xero'),
+    r.attention && n(r.attention, r.attention === 1 ? 'needs a look' : 'need a look'),
+  ].filter(Boolean)
+  return parts.length ? `${parts.join(', ')}.` : 'No new payments.'
+}
+
+async function syncPayments(caller: Caller) {
+  const settings = await requireSettings(caller)
+  if (!settings.payment_account_id) throw new HttpError(412, 'Choose a payment account and save first.')
+  const r = await syncCompany(db, settings)
+  if (r.problems.length) throw new HttpError(502, `The sync did not finish. ${r.problems[0]}`)
+  return { ok: true, message: paymentSummary(r) }
+}
+
+// The database's 15-minute call: every company that has payments turned on.
+async function syncEveryone() {
+  const { data, error } = await db.from('xero_settings').select('*').not('payment_account_id', 'is', null)
+  if (error) throw new Error(error.message)
+  let problems = 0
+  for (const s of data ?? []) problems += (await syncCompany(db, s)).problems.length
+  return { ok: !problems, companies: data?.length ?? 0 }
+}
+
+// Retry forgets the flag and looks again; otherwise it is marked as sorted.
+async function paymentAction(caller: Caller, body: Row) {
+  const { data: link, error } = await db.from('xero_payment_links').select('*')
+    .eq('id', uuid(body.linkId, 'Which payment?')).eq('company_id', caller.companyId).eq('status', 'attention').maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!link) throw new HttpError(404, 'That payment no longer needs a look.')
+  const settings = await requireSettings(caller)
+  if (body.retry && !settings.payment_account_id) throw new HttpError(412, 'Payments are turned off in the Xero settings.')
+  const row = db.from('xero_payment_links')
+  const { error: e2 } = body.retry
+    ? await row.delete().eq('id', link.id).eq('status', 'attention')
+    : await row.update({ status: 'dismissed', updated_at: new Date().toISOString() }).eq('id', link.id).eq('status', 'attention')
+  if (e2) throw new Error(e2.message)
+  await log(caller, 'payment', true, body.retry
+    ? `Tried a flagged payment of R${Number(link.amount).toFixed(2)} again.`
+    : `Marked as sorted: ${link.message ?? `payment of R${Number(link.amount).toFixed(2)}`}`, { invoiceId: link.invoice_id })
+  if (!body.retry) return { ok: true, message: 'Marked as sorted.' }
+  const r = newResult()
+  if (!await syncInvoice(db, settings, link.invoice_id, r)) {
+    const { error } = await db.from('xero_invoice_links').update({ needs_check_at: new Date().toISOString() })
+      .eq('invoice_id', link.invoice_id).eq('tenant_id', settings.tenant_id)
+    if (error) throw new Error(error.message)
+    return { ok: true, message: 'It will be checked again within 15 minutes.' }
+  }
+  return { ok: true, message: paymentSummary(r) }
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────
@@ -333,6 +379,10 @@ async function lists(caller: Caller, tenantId: string) {
     organisation: { name: o.Name ?? null, isDemo: !!o.IsDemoCompany, currency: o.BaseCurrency ?? null, country: o.CountryCode ?? null },
     accounts: ((accounts.Accounts ?? []) as Row[])
       .filter(a => a.Class === 'REVENUE' && a.Status === 'ACTIVE' && a.Code).map(a => ({ code: a.Code, name: a.Name })),
+    // Where PayFast money sits until it is paid out. Many bank accounts have no code.
+    paymentAccounts: ((accounts.Accounts ?? []) as Row[])
+      .filter(a => a.Status === 'ACTIVE' && (a.Type === 'BANK' || a.EnablePaymentsToAccount))
+      .map(a => ({ id: String(a.AccountID), name: String(a.Name), bank: a.Type === 'BANK' })),
     taxRates: ((taxes.TaxRates ?? []) as Row[])
       .filter(t => t.Status === 'ACTIVE' && t.CanApplyToRevenue).map(t => ({ type: t.TaxType, name: t.Name, rate: Number(t.EffectiveRate) })),
   }
@@ -355,32 +405,57 @@ async function saveSettings(caller: Caller, body: Row) {
   const standard = rate(body.tax_standard_type, 15)
   if (!standard) throw new HttpError(400, 'Choose the tax rate for 15% VAT.')
   const zero = rate(body.tax_zero_type, 0)
+  const payTo = body.payment_account_id ? l.paymentAccounts.find(a => a.id === body.payment_account_id) : null
+  if (body.payment_account_id && !payTo) throw new HttpError(400, 'Choose the payment account again.')
+  if (payTo && !(await connectionStatus(db, caller.companyId)).scope.includes(PAYMENTS_SCOPE)) {
+    throw new HttpError(412, 'Xero has not allowed Savvy Works to record payments yet. Press Reconnect Xero first, then choose the payment account.')
+  }
+  const before = await loadSettings(caller)
+  const starting = !!payTo && (before?.tenant_id !== tenantId || !before?.payment_account_id)
   const { data, error } = await db.from('xero_settings').upsert({
     company_id: caller.companyId, tenant_id: tenantId, tenant_name: tenant.name, is_demo: l.organisation.isDemo,
     account_code: account.code, account_name: account.name,
     tax_standard_type: standard.type, tax_standard_name: standard.name,
     tax_zero_type: zero?.type ?? null, tax_zero_name: zero?.name ?? null,
+    payment_account_id: payTo?.id ?? null, payment_account_name: payTo?.name ?? null,
+    ...(starting ? { payments_cursor: new Date().toISOString(), payments_checked_at: null, payments_problem: null } : {}),
     updated_at: new Date().toISOString(), updated_by: caller.profileId,
   }, { onConflict: 'company_id' }).select('*').single()
   if (error) throw new Error(error.message)
-  await log(caller, 'settings', true, `Settings saved: ${tenant.name}, sales account ${account.code} ${account.name}, 15% → ${standard.name}, 0% → ${zero?.name ?? 'not set'}.`)
+  if (starting) {
+    // Turned on: look once at every invoice already in this organisation.
+    const { error } = await db.from('xero_invoice_links').update({ needs_check_at: new Date().toISOString() })
+      .eq('company_id', caller.companyId).eq('tenant_id', tenantId).eq('status', 'sent')
+    if (error) throw new Error(error.message)
+  }
+  await log(caller, 'settings', true, `Settings saved: ${tenant.name}, sales account ${account.code} ${account.name}, 15% → ${standard.name}, 0% → ${zero?.name ?? 'not set'}, payments → ${payTo?.name ?? 'off'}.`)
   return { settings: data }
 }
 
 async function status(caller: Caller) {
-  const [settings, connection, { data: recent }] = await Promise.all([
+  const [settings, { scope, ...connection }, { data: recent }, { data: attention }] = await Promise.all([
     loadSettings(caller),
     connectionStatus(db, caller.companyId),
     db.from('xero_sync_log').select('id, action, ok, message, actor_name, created_at')
       .eq('company_id', caller.companyId).order('created_at', { ascending: false }).limit(20),
+    db.from('xero_payment_links').select('id, invoice_id, message, date, created_at')
+      .eq('company_id', caller.companyId).eq('status', 'attention').order('created_at').limit(50),
   ])
-  return { secrets: xeroSecrets(), ...connection, settings, recent: recent ?? [] }
+  return {
+    secrets: xeroSecrets(), ...connection, canRecordPayments: scope.includes(PAYMENTS_SCOPE),
+    settings, recent: recent ?? [], attention: attention ?? [],
+  }
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
   try {
+    const secret = req.headers.get('x-cron-secret')
+    if (secret !== null) {
+      if (!cronSecret || !sameSecret(secret, cronSecret)) return json({ error: 'Unauthorized' }, 401)
+      return json(await syncEveryone())
+    }
     const caller = await loadCaller(req.headers.get('Authorization'))
     const body = await req.json().catch(() => ({})) as Row
     switch (body.action) {
@@ -396,6 +471,8 @@ Deno.serve(async (req) => {
       case 'save_settings': return json(await saveSettings(caller, body))
       case 'send_invoice':  return json(await sendInvoice(caller, body))
       case 'check_invoice': return json(await checkInvoice(caller, body))
+      case 'sync_payments': return json(await syncPayments(caller))
+      case 'payment_action': return json(await paymentAction(caller, body))
       default:              return json({ error: 'Unknown action' }, 400)
     }
   } catch (err) {

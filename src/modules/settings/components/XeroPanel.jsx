@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CheckCircle2, XCircle, LogIn, LogOut, Save, RefreshCw } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { FieldRow, Group, inputCls } from './SettingsControls'
 import { formatDateTime } from '../../../shared/utils/formatDate'
 import {
-  saveXeroSettings, xeroConnectStart, xeroDisconnect, xeroLists, xeroStatus, xeroTenants,
+  saveXeroSettings, settleXeroPayment, syncXeroPayments, xeroConnectStart, xeroDisconnect, xeroLists, xeroStatus, xeroTenants,
 } from '../../finance/services/xeroService'
 
 const btn = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-semibold border border-gray-300 text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-colors'
-const EMPTY = { tenant_id: '', account_code: '', tax_standard_type: '', tax_zero_type: '' }
+const EMPTY = { tenant_id: '', account_code: '', tax_standard_type: '', tax_zero_type: '', payment_account_id: '' }
 
 // First time round, suggest the obvious choices. The admin still has to save.
 function suggest(form, lists) {
@@ -22,6 +22,8 @@ function suggest(form, lists) {
     account_code: pick(form.account_code, lists.accounts, 'code', a => /^sales$/i.test(a.name)),
     tax_standard_type: pick(form.tax_standard_type, lists.taxRates, 'type',
       t => t.rate === 15 && /standard/i.test(t.name) && !/capital/i.test(t.name), t => t.rate === 15),
+    // Never suggested: choosing one is what turns payments on.
+    payment_account_id: pick(form.payment_account_id, lists.paymentAccounts ?? [], 'id'),
     tax_zero_type: pick(form.tax_zero_type, lists.taxRates, 'type', t => t.rate === 0 && /zero/i.test(t.name) && !/export/i.test(t.name)),
   }
 }
@@ -102,6 +104,13 @@ export default function XeroPanel({ isAdmin }) {
     setMessage({ ok: true, text: 'Saved. The Send to Xero button now shows on every invoice.' })
   })
 
+  const sync = () => run('sync', async () => {
+    try { setMessage({ ok: true, text: (await syncXeroPayments()).message }) } finally { setStatus(await xeroStatus()) }
+  })
+  const settle = (id, retry) => run('settle', async () => {
+    try { setMessage({ ok: true, text: (await settleXeroPayment(id, retry)).message }) } finally { setStatus(await xeroStatus()) }
+  })
+
   const banner = message && (
     <p role="status" className={`rounded-md px-4 py-2.5 text-sm border ${message.ok ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-700 border-red-200'}`}>{message.text}</p>
   )
@@ -146,7 +155,7 @@ export default function XeroPanel({ isAdmin }) {
         )}
         <FieldRow label="Xero sign-in" help={status.connected
           ? `Connected by ${status.connectedBy ?? 'an admin'} on ${formatDateTime(status.connectedAt)}. It stays connected while it is used at least once every 60 days. To add another organisation, press Reconnect.`
-          : 'Sign in on Xero’s own page and choose the organisation. Savvy Works may then create invoices and contacts, and read accounts and tax rates. It gets no access to your bank.'}>
+          : 'Sign in on Xero’s own page and choose the organisation. Savvy Works may then create invoices, contacts and invoice payments, and read accounts and tax rates. It cannot see your bank transactions.'}>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btn} onClick={connect} disabled={!keysOk || !!busy}>
               <LogIn size={15} /> {busy === 'connect' ? 'Opening Xero…' : status.connected ? 'Reconnect Xero' : 'Connect Xero'}
@@ -191,12 +200,53 @@ export default function XeroPanel({ isAdmin }) {
           <FieldRow label="Tax rate for 0% VAT" help="Optional. Only needed for lines without VAT. Zero-rated and exempt are different on a VAT return, so check with your accountant.">
             {select('tax_zero_type', rates(0), 'Tax rate for 0% VAT')}
           </FieldRow>
+          <FieldRow label="Payments go to" help="Turns on payments both ways. PayFast payments made here are recorded on the Xero invoice, in this account; payments recorded in Xero are brought in here. Use the same PayFast account as the Payfast-Xero link. Leave empty to keep payments off.">
+            <div className="w-full">
+              {status.canRecordPayments ? (
+                <select className={inputCls} aria-label="Payments go to" value={form.payment_account_id} disabled={!lists || !!busy}
+                  onChange={e => setForm(f => ({ ...f, payment_account_id: e.target.value }))}>
+                  <option value="">{lists ? 'Payments off' : '-'}</option>
+                  {(lists?.paymentAccounts ?? []).map(a => <option key={a.id} value={a.id}>{a.name}{a.bank ? ' (bank account)' : ''}</option>)}
+                </select>
+              ) : (
+                <p className="text-sm text-amber-700">Press Reconnect Xero above first. The current sign-in may not record payments.</p>
+              )}
+            </div>
+          </FieldRow>
           <div className="flex justify-end px-5 py-3 border-t border-gray-100 bg-gray-50">
             <button type="button" onClick={save} disabled={!!busy || !lists || !form.account_code || !form.tax_standard_type}
               className="inline-flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
               <Save size={15} /> {busy === 'save' ? 'Saving…' : 'Save Xero settings'}
             </button>
           </div>
+        </Group>
+      )}
+
+      {status.connected && status.settings?.payment_account_id && (
+        <Group title="Payments">
+          <div className="flex items-center gap-3 flex-wrap px-5 py-3">
+            <p className="mr-auto min-w-0 text-sm text-gray-600">
+              Checked every 15 minutes.{' '}
+              {status.settings.payments_checked_at ? `Last finished ${formatDateTime(status.settings.payments_checked_at)}.` : 'Not finished yet.'}
+            </p>
+            <button type="button" className={btn} onClick={sync} disabled={!!busy}>
+              <RefreshCw size={15} className={busy === 'sync' ? 'animate-spin' : ''} /> {busy === 'sync' ? 'Checking…' : 'Check payments now'}
+            </button>
+          </div>
+          {status.settings.payments_problem && (
+            <p className="px-5 py-2.5 text-sm text-red-700 border-t border-gray-100">The last check did not finish: {status.settings.payments_problem}</p>
+          )}
+          {!!status.attention?.length && (
+            <ul className="divide-y divide-gray-100 border-t border-gray-100">
+              {status.attention.map(a => (
+                <li key={a.id} className="flex items-center gap-2 flex-wrap px-5 py-2.5 text-sm">
+                  <Link to={`/finance/invoices/${a.invoice_id}`} className="mr-auto min-w-0 text-red-700 hover:underline">{a.message}</Link>
+                  <button type="button" className={btn} onClick={() => settle(a.id, true)} disabled={!!busy}>Try again</button>
+                  <button type="button" className={btn} onClick={() => settle(a.id, false)} disabled={!!busy}>Mark as sorted</button>
+                </li>
+              ))}
+            </ul>
+          )}
         </Group>
       )}
 

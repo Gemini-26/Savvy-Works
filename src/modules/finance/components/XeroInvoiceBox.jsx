@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, Send, Calculator 
 import { formatDateTime } from '../../../shared/utils/formatDate'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 import { useSettingsState } from '../../settings/settingsStore'
-import { checkInvoiceInXero, fetchInvoiceXeroState, sendInvoiceToXero } from '../services/xeroService'
+import { checkInvoiceInXero, fetchInvoiceXeroState, sendInvoiceToXero, settleXeroPayment } from '../services/xeroService'
 
 const centsApart = (a, b) => a !== null && b !== null && Math.round((Number(a) - Number(b)) * 100) !== 0
 const STATUS = { DRAFT: 'draft, waiting for approval in Xero', SUBMITTED: 'waiting for approval in Xero', AUTHORISED: 'approved', PAID: 'paid' }
@@ -11,7 +11,7 @@ const smallBtn = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs f
 
 // "Send to Xero" on the invoice page (Civils & Plumbing admins only). Until
 // Xero has been set up it shows `fallback` (the older Sage box) instead.
-export default function XeroInvoiceBox({ invoice, fallback = null }) {
+export default function XeroInvoiceBox({ invoice, fallback = null, onChanged }) {
   const { profile } = useSettingsState()
   const isAdmin = profile?.role === 'admin' && (profile?.division ?? 'plumbing') === 'plumbing'
 
@@ -32,7 +32,7 @@ export default function XeroInvoiceBox({ invoice, fallback = null }) {
   if (!isAdmin || state === undefined || invoice.status === 'cancelled') return null
   if (state === null) return fallback
 
-  const { settings, link, lastSend } = state
+  const { settings, link, lastSend, payments } = state
 
   async function send(opts = {}) {
     if (invoice.status === 'draft' && !opts.allowDraft) {
@@ -58,6 +58,20 @@ export default function XeroInvoiceBox({ invoice, fallback = null }) {
     setMessage(null)
     try {
       setMessage({ ok: true, text: (await checkInvoiceInXero(invoice.id)).message })
+      onChanged?.()
+    } catch (e) {
+      setMessage({ ok: false, text: e.message })
+    }
+    await load()
+    setBusy(null)
+  }
+
+  async function settle(id, retry) {
+    setBusy('settle')
+    setMessage(null)
+    try {
+      setMessage({ ok: true, text: (await settleXeroPayment(id, retry)).message })
+      onChanged?.()
     } catch (e) {
       setMessage({ ok: false, text: e.message })
     }
@@ -122,6 +136,18 @@ export default function XeroInvoiceBox({ invoice, fallback = null }) {
           Xero’s total ({formatCurrency(link.xero_total)}) differs from ours ({formatCurrency(link.our_total)}). Check it in Xero before approving; a cent or two is usually VAT rounding.
         </p>
       )}
+
+      {payments.map(p => p.status === 'attention' ? (
+        <div key={p.id} className="flex items-center gap-2 flex-wrap text-xs text-red-700 bg-red-50 border border-red-100 rounded px-3 py-2">
+          <span className="mr-auto min-w-0">{p.message}</span>
+          <button type="button" className={smallBtn} disabled={!!busy} onClick={() => settle(p.id, true)}>Try again</button>
+          <button type="button" className={smallBtn} disabled={!!busy} onClick={() => settle(p.id, false)}>Mark as sorted</button>
+        </div>
+      ) : (
+        <p key={p.id} className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded px-3 py-2">
+          PayFast payment of {formatCurrency(p.amount)}: {p.status === 'waiting' ? (p.message || 'waiting for Xero.') : 'being recorded in Xero.'}
+        </p>
+      ))}
 
       {pick && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">

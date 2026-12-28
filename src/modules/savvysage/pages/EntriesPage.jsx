@@ -20,7 +20,7 @@ const text = (label, get) => ({ label, get, render: r => get(r) || '—' })
 const spare = r => (r.kind === 'payment' && !r.voided_at ? fromCents(cents(r.amount) - cents(sum(r.ss_payment_allocations, 'amount'))) : 0)
 const signedPayment = r => (r.kind === 'refund' ? -1 : 1) * Number(r.amount)
 const billSign = r => (r.kind === 'credit' ? -1 : 1)
-const SOURCES = { marked_paid: 'Marked paid by hand', payfast: 'PayFast', backfill: 'Paid before SavvySage' }
+const SOURCES = { marked_paid: 'Marked paid by hand', payfast: 'PayFast', backfill: 'Paid before SavvySage', xero: 'From Xero' }
 
 // The five entry lists share one page: a date range, a search, a table, a
 // spreadsheet export and Void.
@@ -32,7 +32,7 @@ const KINDS = {
       { label: 'Invoices', get: r => r.ss_payment_allocations.map(a => a.invoices?.invoice_ref).join(' '),
         render: r => r.ss_payment_allocations.length ? r.ss_payment_allocations.map(a => <Link key={a.invoice_id} to={`/finance/invoices/${a.invoice_id}`} className="text-blue-600 hover:underline mr-2">{a.invoices?.invoice_ref || 'Invoice'}</Link>) : 'On account' },
       text('How', r => r.method), text('Reference', r => [r.reference, SOURCES[r.source]].filter(Boolean).join(' · ')), money('Amount', signedPayment)],
-    amount: signedPayment, canVoid: r => r.source !== 'payfast',
+    amount: signedPayment, canVoid: r => !['payfast', 'xero'].includes(r.source),
   },
   'credit-notes': {
     title: 'Credit notes', fetch: fetchCreditNotes, voidType: 'credit_note', name: r => r.number, actions: [['creditNote', 'New credit note']],

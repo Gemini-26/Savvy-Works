@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import md5 from 'https://esm.sh/js-md5@0.8.3'
 import { firstEmail } from '../_shared/emails.ts'
+import { xeroSaysPaid } from '../_shared/xeroPayments.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -272,6 +273,14 @@ Deno.serve(async (req) => {
     if (Number(amount) <= 0) {
       return new Response(JSON.stringify({ error: 'This invoice has no priced items yet, so there is nothing to charge — add line items with a price before generating a payment link.' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    // The customer may have paid the copy of this invoice that is in Xero.
+    const paidInXero = await xeroSaysPaid(adminClient, callerProfile.company_id, invoice.id, Number(amount))
+    if (paidInXero) {
+      return new Response(JSON.stringify({ error: paidInXero }), {
+        status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
