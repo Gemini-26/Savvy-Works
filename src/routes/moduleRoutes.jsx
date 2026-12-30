@@ -38,6 +38,7 @@ import FaceClockPage from '../modules/users/pages/FaceClockPage'
 import ClockReviewPage from '../modules/users/pages/ClockReviewPage'
 import UserActivityLogPage from '../modules/users/pages/UserActivityLogPage'
 import TimePlannerPage from '../modules/planner/pages/TimePlannerPage'
+import VehicleTrackingPage from '../modules/planner/pages/VehicleTrackingPage'
 import ItemsPage from '../modules/items/pages/ItemsPage'
 import NewItemPage from '../modules/items/pages/NewItemPage'
 import ItemDetailPage from '../modules/items/pages/ItemDetailPage'
@@ -222,7 +223,7 @@ export const moduleRoutes = [
   { path: 'planner/time',        element: <TimePlannerPage />,                     title: 'Time Planner' },
   { path: 'planner/project',     title: 'Project Planner' },
   { path: 'planner/geo',         title: 'Geo Planner' },
-  { path: 'planner/vehicles',    title: 'Vehicle Tracking' },
+  { path: 'planner/vehicles',    element: <VehicleTrackingPage />,                 title: 'Vehicle Tracking' },
   { path: 'planner/mobile',      title: 'Mobile Tracking' },
 
   // ── Items ─────────────────────────────────────────────────────────────────

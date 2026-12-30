@@ -507,3 +507,11 @@ enabled = true
 # function created for a signed-in admin.
 verify_jwt = false
 entrypoint = "./functions/xero-oauth-callback/index.ts"
+
+[functions.cartrack]
+enabled = true
+# Checks the caller's login itself (db.auth.getUser, Civils & Plumbing admins
+# only). Explicit so a plain `supabase functions deploy` does not fall back to
+# verify_jwt = true.
+verify_jwt = false
+entrypoint = "./functions/cartrack/index.ts"
