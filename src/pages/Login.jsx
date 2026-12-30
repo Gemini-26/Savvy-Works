@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { logLoginEvent, captureLoginPassword, DEACTIVATED_FLAG, DEACTIVATED_MESSAGE } from '../services/authService'
+import LoginScene from '../shared/components/LoginScene'
+import { readCachedLoginScreen, fetchLoginScreen } from '../shared/loginScreen'
 import { HOLDINGS, readLoginTab, saveLoginTab, markLoginAttempt, readWrongTabMessage, clearWrongTabMessage } from '../shared/division'
 
 // The login page has a tab per division (see src/shared/division.js). A person
@@ -62,6 +64,7 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading,  setLoading]  = useState(false)
+  const [screen,   setScreen]   = useState(readCachedLoginScreen)
   // If we were just signed out because the account was deactivated, say so.
   const [error,    setError]    = useState(() => {
     const wrongTab = readWrongTabMessage()
@@ -78,7 +81,16 @@ export default function Login() {
   // Shown once: a reload after this shouldn't bring the message back.
   useEffect(() => { clearWrongTabMessage() }, [])
 
+  // The pictures are decoration: if they can't be fetched, keep what we have.
+  useEffect(() => {
+    let live = true
+    fetchLoginScreen().then(s => { if (live) setScreen(s) }).catch(() => {})
+    return () => { live = false }
+  }, [])
+
   const brand = BRANDS[division]
+  const scene = screen[division]
+  const hasScene = scene.mode !== 'none'
   const holdings = division === 'holdings'
 
   function pickDivision(id) {
@@ -114,9 +126,20 @@ export default function Login() {
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center p-4 transition-[background] duration-300"
+      className="relative min-h-screen flex flex-col transition-[background] duration-300"
       style={{ background: brand.page }}
     >
+      {hasScene && (
+        <>
+          <div className="hidden lg:block absolute inset-0">
+            <LoginScene key={division} division={division} config={scene} />
+          </div>
+          <div className="lg:hidden relative w-full h-28 sm:h-44 flex-shrink-0" style={{ marginTop: 'env(safe-area-inset-top)' }}>
+            <LoginScene key={division} division={division} config={scene} variant="banner" />
+          </div>
+        </>
+      )}
+      <div className="relative flex-1 flex items-center justify-center p-4">
       <div className="w-full max-w-sm">
 
         {/* Division tabs */}
@@ -125,7 +148,10 @@ export default function Login() {
           aria-label="Choose your division"
           className="flex p-1 rounded-xl mb-3"
           style={{
-            background: holdings ? 'rgba(255,255,255,0.08)' : 'rgba(17,24,39,0.06)',
+            // Solid over a picture, so the tabs stay readable on any colour.
+            background: hasScene
+              ? (holdings ? '#0b0f14' : '#ffffff')
+              : (holdings ? 'rgba(255,255,255,0.08)' : 'rgba(17,24,39,0.06)'),
             border: holdings ? '1px solid rgba(255,255,255,0.12)' : '1px solid rgba(17,24,39,0.08)',
           }}
         >
@@ -245,6 +271,7 @@ export default function Login() {
             Need an account? Contact your administrator.
           </p>
         </div>
+      </div>
       </div>
     </div>
   )

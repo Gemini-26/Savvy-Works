@@ -9,6 +9,7 @@ import { saveCompanySettings, useSettingsState } from '../settingsStore'
 import { SECTIONS, SECTION_BY_ID, SEARCH_INDEX, SECTION_GROUPS } from '../settingsSections'
 import { Group, SettingsField } from '../components/SettingsControls'
 import ThemesPanel from '../components/ThemesPanel'
+import LoginScreenPanel from '../components/LoginScreenPanel'
 import PageAccessPanel from '../components/PageAccessPanel'
 import BackupPanel from '../components/BackupPanel'
 import TemplatesPanel from '../components/TemplatesPanel'
@@ -209,6 +210,7 @@ export default function GeneralSettingsPage() {
             )}
 
             {section.panel === 'themes' && <ThemesPanel draft={draft} onChange={onChange} readOnly={readOnly} />}
+            {section.panel === 'login' && <LoginScreenPanel draft={draft} onChange={onChange} readOnly={readOnly} />}
             {section.panel === 'templates' && <TemplatesPanel draft={draft} onChange={onChange} readOnly={readOnly} />}
             {section.panel === 'xero' && <XeroPanel isAdmin={isAdmin} />}
             {section.panel === 'sage' && <SagePanel isAdmin={isAdmin} />}

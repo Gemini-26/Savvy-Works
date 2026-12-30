@@ -1,7 +1,7 @@
 import {
   Building2, PanelTop, Palette, ShieldCheck, FileText, Briefcase,
   Receipt, Rows3, Smartphone, DatabaseBackup, FileType2, MessageCircle,
-  Percent, ListChecks, Package, CalendarClock, Clock, Calculator,
+  Percent, ListChecks, Package, CalendarClock, Clock, Calculator, Image,
 } from 'lucide-react'
 import { QUOTE_STATUS_OPTIONS, JOB_STATUS_OPTIONS, INVOICE_STATUS_OPTIONS } from './settingsDefaults'
 
@@ -71,6 +71,16 @@ export const SECTIONS = [
         ],
       },
     ],
+  },
+  {
+    id: 'login',
+    group: 'General',
+    label: 'Login Screen',
+    icon: Image,
+    blurb: 'The picture and colour on each tab of the login page.',
+    keys: ['loginScreen'],
+    panel: 'login',
+    keywords: 'login sign in picture photo image upload background colour color artwork holdings plumbing',
   },
   {
     id: 'themes',

@@ -76,6 +76,15 @@ export const DEFAULT_SETTINGS = {
     showMessages: true,
   },
 
+  // The picture beside the login card, per login tab. Signed-out visitors can
+  // read this part (and only this part) through login_screen().
+  //   mode: 'artwork' (drawn) | 'picture' (uploaded) | 'none'
+  //   image: path in the login-pictures bucket; style: 'cutout' | 'cover'
+  loginScreen: {
+    plumbing: { mode: 'artwork', image: '', style: 'cutout', color: '#CC2525' },
+    holdings: { mode: 'artwork', image: '', style: 'cutout', color: '#0b86c2' },
+  },
+
   themes: {
     // Used when a person has never picked a theme on this device (or always,
     // when lockChoice is on).
