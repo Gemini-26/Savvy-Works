@@ -11,6 +11,8 @@ import StaffCard, { RolePill, ClockLine } from '../components/StaffCard'
 import TrailerMovesPanel from '../components/TrailerMovesPanel'
 import StaffRolePicker from '../components/StaffRolePicker'
 import AddStaffSheet from '../components/AddStaffSheet'
+import ClockOutStaff from '../components/ClockOutStaff'
+import { onWorkShiftChange } from '../../../shared/services/workShiftService'
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -31,6 +33,8 @@ function StaffSheet({ person, onClose, me, roles, onRolesChange, onChanged }) {
           {!person.is_active && <p className="text-xs font-bold text-gray-900">Inactive: can no longer sign in</p>}
         </div>
       </div>
+
+      {person.openShift && <ClockOutStaff key={person.openShift.id} person={person} />}
 
       <div className="space-y-2">
         {person.phone && (
@@ -104,7 +108,7 @@ export default function HoldingsStaffPage({ profile }) {
   const [term, setTerm] = useState('')
   const [filter, setFilter] = useState('all')
   const [showInactive, setShowInactive] = useState(false)
-  const [open, setOpen] = useState(null)
+  const [openId, setOpenId] = useState(null)
   // Holdings roles for the role picker; null while loading (picker hidden).
   const [roles, setRoles] = useState(null)
   const [addingStaff, setAddingStaff] = useState(false)
@@ -116,13 +120,15 @@ export default function HoldingsStaffPage({ profile }) {
   useEffect(() => {
     loadStaff()
     fetchStaffRoles('holdings').then(setRoles).catch(() => setRoles(null))
+    // Clocking someone out here (or yourself, with the clock button).
+    return onWorkShiftChange(loadStaff)
   }, [])
 
   function handleRoleChanged(updated) {
     setStaff(list => list.map(p => (p.id === updated.id ? { ...p, ...updated } : p)))
-    setOpen(prev => (prev?.id === updated.id ? { ...prev, ...updated } : prev))
   }
 
+  const open = (staff || []).find(p => p.id === openId) || null
   const active = useMemo(() => (staff || []).filter(p => p.is_active), [staff])
   const inactive = useMemo(() => (staff || []).filter(p => !p.is_active), [staff])
   const shown = useMemo(() => {
@@ -201,7 +207,14 @@ export default function HoldingsStaffPage({ profile }) {
           )}
 
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
-            {shown.map(p => <StaffCard key={p.id} person={p} onClick={() => setOpen(p)} />)}
+            {shown.map(p => (
+              <StaffCard
+                key={p.id}
+                person={p}
+                onClick={() => setOpenId(p.id)}
+                action={p.openShift && <ClockOutStaff key={p.openShift.id} person={p} />}
+              />
+            ))}
           </div>
           {shown.length === 0 && <p className="p-6 text-center text-sm text-gray-500">No staff match.</p>}
 
@@ -228,7 +241,7 @@ export default function HoldingsStaffPage({ profile }) {
       {open && (
         <StaffSheet
           person={open}
-          onClose={() => setOpen(null)}
+          onClose={() => setOpenId(null)}
           me={profile}
           roles={roles}
           onRolesChange={setRoles}

@@ -774,7 +774,7 @@ export async function fetchAssetFullHistory(assetId) {
 
 // ── Tool / Inventory lists ──────────────────────────────────────
 
-const LIST_SELECT = '*, assignee:assigned_to(full_name), items:asset_list_items(id, quantity, asset:asset_id(id, name, value, condition, item_kind, category_id, barcode, serial_number, holder_id, status, active, owner_id, owner:owner_id(id, full_name)))'
+const LIST_SELECT = '*, assignee:assigned_to(full_name), items:asset_list_items(*, asset:asset_id(id, name, value, condition, item_kind, category_id, barcode, serial_number, holder_id, status, active, owner_id, owner:owner_id(id, full_name)))'
 
 // Assets are soft-deleted, so a list can still reference one that has been
 // deactivated. Those are dropped here rather than rendered: they can't be
@@ -782,8 +782,16 @@ const LIST_SELECT = '*, assignee:assigned_to(full_name), items:asset_list_items(
 // both this panel and the technician's own portal report.
 const withoutDeletedItems = list => ({
   ...list,
-  items: (list.items || []).filter(i => i.asset && i.asset.active !== false),
+  items: (list.items || []).filter(i => i.asset && i.asset.active !== false).sort(byListOrder),
 })
+
+// The order the admin dragged the items into. Items added since then have
+// no sort_order and go to the bottom, oldest first.
+function byListOrder(a, b) {
+  return (a.sort_order ?? Infinity) === (b.sort_order ?? Infinity)
+    ? (a.created_at || '').localeCompare(b.created_at || '') || a.asset.name.localeCompare(b.asset.name)
+    : (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity)
+}
 
 export async function fetchAssetLists(listType, assignedTo) {
   let query = supabase
@@ -846,6 +854,13 @@ export async function deleteAssetList(id) {
   if (error) throw error
 }
 
+// A typed quantity as a whole number. 0 is allowed (none left); blank means 1.
+export function toQuantity(value) {
+  if (value === '' || value == null) return 1
+  const n = Math.floor(Number(value))
+  return Number.isFinite(n) ? Math.max(0, n) : 1
+}
+
 export async function addListItem(listId, assetId, quantity = 1) {
   const { error } = await supabase.from('asset_list_items').insert([{ list_id: listId, asset_id: assetId, quantity }])
   if (error) throw error
@@ -857,8 +872,14 @@ export async function removeListItem(itemId) {
 }
 
 export async function updateListItemQuantity(itemId, quantity) {
-  const qty = Math.max(1, Number(quantity) || 1)
+  const qty = toQuantity(quantity)
   const { error } = await supabase.from('asset_list_items').update({ quantity: qty }).eq('id', itemId)
+  if (error) throw error
+}
+
+// Saves the whole order of a list: every item id, top to bottom.
+export async function reorderListItems(listId, itemIds) {
+  const { error } = await supabase.rpc('reorder_asset_list_items', { p_list_id: listId, p_item_ids: itemIds })
   if (error) throw error
 }
 
@@ -876,7 +897,7 @@ export async function fetchTechnicianLiabilityTotals() {
   for (const list of data || []) {
     const sum = (list.items || [])
       .filter(i => i.asset && i.asset.active !== false)
-      .reduce((s, i) => s + Number(i.asset.value || 0) * (i.quantity || 1), 0)
+      .reduce((s, i) => s + Number(i.asset.value || 0) * (i.quantity ?? 1), 0)
     totals[list.assigned_to] = (totals[list.assigned_to] || 0) + sum
   }
   return totals

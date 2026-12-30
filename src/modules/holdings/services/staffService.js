@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabase'
 // The Holdings manager's "My staff": everyone whose login is in Savvy Holdings
 // (profiles.division = 'holdings'), with who is clocked in now, their hours
 // this week, the weekly trailer checks they did and how many trailers they
-// moved. Read-only: logins are added and moved by the Plumbing admins
+// moved. Clocking someone out goes through workShiftService. Logins are added and moved by the Plumbing admins
 // (Users › New User / Department & Login). fetchMyStaffSummary gives one
 // person the same figures about themselves (their own card on Home/Dashboard).
 

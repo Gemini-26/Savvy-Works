@@ -63,12 +63,14 @@ export function StaffFigures({ person }) {
 }
 
 // The card. With onClick it is a button (My staff); without, a plain panel.
-export default function StaffCard({ person, onClick }) {
+// `action` sits below it, outside that button (e.g. the manager's Clock out).
+export default function StaffCard({ person, onClick, action }) {
   const Tag = onClick ? 'button' : 'div'
   return (
+    <div className={`bg-white rounded-2xl border border-gray-200 overflow-hidden flex flex-col ${person.is_active === false ? 'opacity-60' : ''}`}>
     <Tag
       {...(onClick ? { type: 'button', onClick } : {})}
-      className={`w-full text-left bg-white rounded-2xl border border-gray-200 p-4 flex flex-col gap-3 ${onClick ? 'hover:bg-gray-50' : ''} ${person.is_active === false ? 'opacity-60' : ''}`}
+      className={`w-full flex-1 text-left p-4 flex flex-col gap-3 ${onClick ? 'hover:bg-gray-50' : ''}`}
     >
       <span className="flex items-start gap-3">
         <Avatar name={person.full_name} color={person.color || HOLDINGS.blue} url={person.avatar_url} size={44} />
@@ -89,6 +91,8 @@ export default function StaffCard({ person, onClick }) {
         </span>
       )}
     </Tag>
+    {action && <div className="px-4 pb-4">{action}</div>}
+    </div>
   )
 }
 

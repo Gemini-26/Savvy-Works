@@ -29,7 +29,7 @@ export async function fetchPersonTools(profileId) {
         asset_id: i.asset.id,
         list: multiple ? list.name : null,
         name: i.asset.name,
-        expected_qty: i.quantity || 1,
+        expected_qty: i.quantity ?? 1,
         serial_number: i.asset.serial_number || null,
       })
     }

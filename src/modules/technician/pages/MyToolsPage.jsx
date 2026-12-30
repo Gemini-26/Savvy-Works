@@ -46,6 +46,17 @@ function SectionHeading({ label, count, value }) {
   )
 }
 
+function ListSearch({ value, onChange, placeholder }) {
+  return (
+    <div className="relative mb-2">
+      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+      <input type="search" value={value} onChange={e => onChange(e.target.value)}
+        placeholder={placeholder} aria-label={placeholder}
+        className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-200 bg-white" />
+    </div>
+  )
+}
+
 function ToolMenu({ onReturn }) {
   const [open, setOpen] = useState(false)
   return (
@@ -171,6 +182,8 @@ export default function MyToolsPage({ profile }) {
   const [storeroomAllLoading, setStoreroomAllLoading] = useState(true)
   const [colleagueSearch, setColleagueSearch] = useState('')
   const [colleagueResults, setColleagueResults] = useState([])
+  // Shared by My Tools and My Inventory, so a search carries over between them.
+  const [ownSearch, setOwnSearch] = useState('')
   const [selectedTool, setSelectedTool] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -348,10 +361,17 @@ export default function MyToolsPage({ profile }) {
   const myOwnTools = myTools.filter(t => t.item_kind === 'tool' && t.owner && t.owner.id === profile.id)
   const myOwnInventory = myTools.filter(t => t.item_kind === 'inventory' && t.owner && t.owner.id === profile.id)
 
+  // Every word typed must appear somewhere in the item's details.
+  const ownWords = ownSearch.toLowerCase().split(/\s+/).filter(Boolean)
+  const matchesOwnSearch = t => {
+    const text = [t.name, t.barcode, t.serial_number, t.asset_categories?.name].filter(Boolean).join(' ').toLowerCase()
+    return ownWords.every(w => text.includes(w))
+  }
+
   // Value is counted per unit held, the same way the admin panel totals a
   // list (value × quantity), so the two views agree on what a technician
   // is carrying.
-  const sumValue = tools => tools.reduce((s, t) => s + Number(t.value || 0) * (quantities[t.id] || 1), 0)
+  const sumValue = tools => tools.reduce((s, t) => s + Number(t.value || 0) * (quantities[t.id] ?? 1), 0)
   const myValue = sumValue(myTools)
   const storeroomValue = sumValue(storeroomHeld)
   const ownValue = sumValue(myOwnTools) + sumValue(myOwnInventory)
@@ -498,7 +518,7 @@ export default function MyToolsPage({ profile }) {
                     </div>
                     <p className="text-xs text-gray-500">
                       {tool.asset_categories?.name || 'Uncategorised'} · {formatCurrency(tool.value)}
-                      {quantities[tool.id] > 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
+                      {(quantities[tool.id] ?? 1) !== 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
                       {tool.due_back ? ` · due ${tool.due_back}` : ''}
                     </p>
                   </div>
@@ -559,11 +579,16 @@ export default function MyToolsPage({ profile }) {
       {tab === 'mine' && (
         <div>
           <SectionHeading label="My own tools" count={myOwnTools.length} value={sumValue(myOwnTools)} />
+          {myOwnTools.length > 0 && (
+            <ListSearch value={ownSearch} onChange={setOwnSearch} placeholder="Search my tools…" />
+          )}
           {myOwnTools.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-6">No tools of your own.</p>
+          ) : myOwnTools.filter(matchesOwnSearch).length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-6">No results for "{ownSearch.trim()}"</p>
           ) : (
             <div className="space-y-2">
-              {myOwnTools.map(tool => (
+              {myOwnTools.filter(matchesOwnSearch).map(tool => (
                 <div key={tool.id} className="bg-white rounded-xl border border-gray-200 p-3">
                   <div className="flex items-center justify-between mb-1">
                     <p className="text-sm font-semibold text-gray-900">{tool.name}</p>
@@ -571,7 +596,7 @@ export default function MyToolsPage({ profile }) {
                   </div>
                   <p className="text-xs text-gray-500">
                     {tool.asset_categories?.name || 'Uncategorised'} · {formatCurrency(tool.value)}
-                    {quantities[tool.id] > 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
+                    {(quantities[tool.id] ?? 1) !== 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
                   </p>
                 </div>
               ))}
@@ -583,11 +608,16 @@ export default function MyToolsPage({ profile }) {
       {tab === 'inventory' && (
         <div>
           <SectionHeading label="My own inventory" count={myOwnInventory.length} value={sumValue(myOwnInventory)} />
+          {myOwnInventory.length > 0 && (
+            <ListSearch value={ownSearch} onChange={setOwnSearch} placeholder="Search my inventory…" />
+          )}
           {myOwnInventory.length === 0 ? (
             <p className="text-sm text-gray-400 text-center py-6">No inventory items of your own.</p>
+          ) : myOwnInventory.filter(matchesOwnSearch).length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-6">No results for "{ownSearch.trim()}"</p>
           ) : (
             <div className="space-y-2">
-              {myOwnInventory.map(tool => (
+              {myOwnInventory.filter(matchesOwnSearch).map(tool => (
                 <div key={tool.id} className="bg-white rounded-xl border border-gray-200 p-3">
                   <div className="flex items-center justify-between mb-1">
                     <p className="text-sm font-semibold text-gray-900">{tool.name}</p>
@@ -595,7 +625,7 @@ export default function MyToolsPage({ profile }) {
                   </div>
                   <p className="text-xs text-gray-500">
                     {tool.asset_categories?.name || 'Uncategorised'} · {formatCurrency(tool.value)}
-                    {quantities[tool.id] > 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
+                    {(quantities[tool.id] ?? 1) !== 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
                   </p>
                 </div>
               ))}
@@ -757,7 +787,7 @@ export default function MyToolsPage({ profile }) {
                     </div>
                     <p className="text-xs text-gray-500">
                       {tool.asset_categories?.name || 'Uncategorised'} · {formatCurrency(tool.value)}
-                      {quantities[tool.id] > 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
+                      {(quantities[tool.id] ?? 1) !== 1 ? ` · Qty: ${quantities[tool.id]}` : ''}
                       {tool.owner ? ` · owned by ${tool.owner.full_name}` : ''}
                       {tool.due_back ? ` · due ${tool.due_back}` : ''}
                     </p>

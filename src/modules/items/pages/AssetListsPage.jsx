@@ -5,7 +5,7 @@ import EmptyState from '../../../shared/components/EmptyState'
 import DuplicateListModal from '../components/DuplicateListModal'
 import {
   fetchAssetLists, createAssetList, updateAssetList, deleteAssetList,
-  duplicateAssetList, addListItem, removeListItem, fetchAssets, fetchTechnicians, updateListItemQuantity,
+  duplicateAssetList, addListItem, removeListItem, fetchAssets, fetchTechnicians, updateListItemQuantity, toQuantity,
 } from '../services/assetService'
 import { formatCurrency } from '../../../shared/utils/formatCurrency'
 
@@ -64,14 +64,14 @@ function ListEditorModal({ list, listType, technicians, allAssets, onClose, onSa
   }
 
   async function handleQuantityChange(item, value) {
-    const qty = Math.max(1, Number(value) || 1)
+    const qty = toQuantity(value)
     if (list && !String(item.id).startsWith('temp-')) {
       await updateListItemQuantity(item.id, qty).catch(err => setError(err.message))
     }
     setItems(prev => prev.map(i => i.id === item.id ? { ...i, quantity: qty } : i))
   }
 
-  const liability = items.reduce((s, i) => s + Number(i.asset?.value || 0) * (i.quantity || 1), 0)
+  const liability = items.reduce((s, i) => s + Number(i.asset?.value || 0) * (i.quantity ?? 1), 0)
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
@@ -118,8 +118,8 @@ function ListEditorModal({ list, listType, technicians, allAssets, onClose, onSa
                       <span className="flex items-center gap-1 text-xs text-gray-500">
                         Qty
                         <input
-                          type="number" min="1" step="1"
-                          defaultValue={item.quantity || 1} key={`${item.id}-${item.quantity}`}
+                          type="number" min="0" step="1"
+                          defaultValue={item.quantity ?? 1} key={`${item.id}-${item.quantity}`}
                           onBlur={e => handleQuantityChange(item, e.target.value)}
                           className="w-14 px-1.5 py-0.5 text-xs rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         />
@@ -253,7 +253,7 @@ export default function AssetListsPage() {
                   <p className="text-xs text-gray-500">
                     {list.items?.length || 0} item{list.items?.length === 1 ? '' : 's'}
                     {list.assignee ? ` · assigned to ${list.assignee.full_name}` : ' · unassigned'}
-                    {' · Liability: '}{formatCurrency((list.items || []).reduce((s, i) => s + Number(i.asset?.value || 0) * (i.quantity || 1), 0))}
+                    {' · Liability: '}{formatCurrency((list.items || []).reduce((s, i) => s + Number(i.asset?.value || 0) * (i.quantity ?? 1), 0))}
                   </p>
                 </div>
                 <div className="flex gap-3 text-xs">

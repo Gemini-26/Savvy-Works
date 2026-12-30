@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { MoreVertical } from 'lucide-react'
+import { MoreVertical, Search } from 'lucide-react'
 import PageContainer from '../../../shared/components/PageContainer.jsx'
 import PageHeader from '../../../shared/components/PageHeader'
 import EmptyState from '../../../shared/components/EmptyState'
@@ -348,6 +348,7 @@ function ToolsInventoryTab() {
   const techParam = searchParams.get('tech')
   const subParam = searchParams.get('sub') || 'tools'
   const [technicians, setTechnicians] = useState([])
+  const [search, setSearch] = useState('')
   const [selected, setSelected] = useState(null)
   const [adminProfile, setAdminProfile] = useState(null)
   const [liabilityTotals, setLiabilityTotals] = useState({})
@@ -384,14 +385,28 @@ function ToolsInventoryTab() {
     )
   }
 
+  const needle = search.trim().toLowerCase()
+  const shown = technicians.filter(t => (t.full_name || '').toLowerCase().includes(needle))
+
   return (
     <>
       <PageHeader title="Tools & Inventory" subtitle="Select a technician to manage what's assigned to them" />
+      {technicians.length > 0 && (
+        <div className="relative mb-3">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search technician name…" aria-label="Search technician name"
+            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white" />
+        </div>
+      )}
       {technicians.length === 0 ? (
         <EmptyState title="No technicians yet" description="Add a technician under Users to start assigning tools." />
       ) : (
         <div className="grid grid-cols-2 gap-2">
-          {technicians.map(t => (
+          {shown.length === 0 && (
+            <p className="col-span-2 text-sm text-gray-400 text-center py-6">No technicians match "{search.trim()}"</p>
+          )}
+          {shown.map(t => (
             <button key={t.id} onClick={() => setSelected(t)}
               className="text-left bg-white rounded-xl border border-gray-200 p-4 hover:border-blue-300 transition-colors">
               <p className="text-sm font-bold text-gray-900">{t.full_name}</p>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchAssets, fetchAssetCategories, createAsset, assignAsset, addListItem } from '../services/assetService'
+import { fetchAssets, fetchAssetCategories, createAsset, assignAsset, addListItem, toQuantity } from '../services/assetService'
 
 const inputCls = 'w-full px-3 py-2 text-sm rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white'
 
@@ -28,7 +28,7 @@ export default function AddListItemModal({ list, listType, technicianId, onClose
     setError(null)
     try {
       await assignAsset(selectedAssetId, technicianId)
-      await addListItem(list.id, selectedAssetId, Math.max(1, Number(quantity) || 1))
+      await addListItem(list.id, selectedAssetId, toQuantity(quantity))
       onAdded()
     } catch (err) {
       setError(err.message || 'Failed to add item')
@@ -54,7 +54,7 @@ export default function AddListItemModal({ list, listType, technicianId, onClose
         status: 'with_owner',
         since: new Date().toISOString(),
       })
-      await addListItem(list.id, created.id, Math.max(1, Number(quantity) || 1))
+      await addListItem(list.id, created.id, toQuantity(quantity))
       onAdded()
     } catch (err) {
       setError(err.message || 'Failed to create item')
@@ -116,7 +116,7 @@ export default function AddListItemModal({ list, listType, technicianId, onClose
 
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">Quantity</label>
-            <input type="number" step="1" min="1" value={quantity} onChange={e => setQuantity(e.target.value)} className={inputCls} />
+            <input type="number" step="1" min="0" value={quantity} onChange={e => setQuantity(e.target.value)} className={inputCls} />
           </div>
         </div>
 
