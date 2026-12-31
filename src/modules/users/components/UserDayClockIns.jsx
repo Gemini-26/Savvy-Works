@@ -4,6 +4,7 @@ import ClockHoursSummary from '../../../shared/components/ClockHoursSummary'
 import ClockTimesModal from '../../../shared/components/ClockTimesModal'
 import { fetchActiveShift, fetchShiftHistory, adjustShiftTimes, onWorkShiftChange } from '../../../shared/services/workShiftService'
 import { fetchTeamMemberShifts, adjustTeamShiftTimes, onTeamShiftChange } from '../../../shared/services/teamShiftService'
+import { mergeRanges } from '../../../shared/utils/shiftSummary'
 import { teamPlace } from '../../../shared/utils/teamShiftText'
 import { formatDate, formatDateTime, formatTime, toDateStr } from '../../../shared/utils/formatDate'
 
@@ -14,7 +15,7 @@ function formatDuration(ms) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`
 }
 
-function AdjustedNote({ shift }) {
+export function AdjustedNote({ shift }) {
   if (!shift.times_adjusted_at) return null
   const original = shift.original_clock_in
     ? ` · originally in ${new Date(shift.original_clock_in).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}`
@@ -27,29 +28,39 @@ function AdjustedNote({ shift }) {
   )
 }
 
-// Closed clock-ins joined where they overlap, so someone clocked in twice for
-// the same hours (own phone + a Team Leader) isn't paid those hours twice.
-function mergeRanges(shifts) {
-  const sorted = shifts
-    .filter(s => s.clock_in && s.clock_out)
-    .map(s => ({ start: new Date(s.clock_in).getTime(), end: new Date(s.clock_out).getTime() }))
-    .sort((a, b) => a.start - b.start)
-  const out = []
-  for (const r of sorted) {
-    const last = out[out.length - 1]
-    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end)
-    else out.push({ ...r })
-  }
-  return out.map(r => ({ clock_in: new Date(r.start).toISOString(), clock_out: new Date(r.end).toISOString() }))
-}
-
-function Source({ s }) {
+export function Source({ s }) {
   if (s.kind === 'own') return null
   const by = s.clocked_in_by_profile?.full_name
   return (
     <span className="ml-1 text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-1.5 py-0.5">
       {by ? `By ${by.trim()}` : 'By a Team Leader'}
     </span>
+  )
+}
+
+// "Edit times" for one clock-in: a day shift (kind 'own') or one a Team Leader
+// tapped on the person's team member record (kind 'team').
+export function EditDayShiftModal({ shift, name, onClose }) {
+  return (
+    <ClockTimesModal
+      title={shift.kind === 'team' ? 'Edit Team Leader clock-in' : 'Edit day shift'}
+      personName={name}
+      startLabel="Clock in (started work)"
+      endLabel="Clock out (finished work)"
+      openLabel="Still clocked in"
+      start={shift.clock_in}
+      end={shift.clock_out}
+      originalStart={shift.original_clock_in}
+      originalEnd={shift.original_clock_out}
+      note={shift.kind === 'team'
+        ? `${teamPlace(shift)}${shift.clocked_in_by_profile?.full_name ? ` · clocked in by ${shift.clocked_in_by_profile.full_name}` : ''}.`
+        : undefined}
+      onSubmit={async ({ start, end, reason }) => {
+        const save = shift.kind === 'team' ? adjustTeamShiftTimes : adjustShiftTimes
+        await save(shift.id, { clock_in: start, clock_out: end }, reason)
+      }}
+      onClose={onClose}
+    />
   )
 }
 
@@ -181,27 +192,7 @@ export default function UserDayClockIns({ profileId, formerTeamMemberId, name, c
         </>
       )}
 
-      {editing && (
-        <ClockTimesModal
-          title={editing.kind === 'team' ? 'Edit Team Leader clock-in' : 'Edit day shift'}
-          personName={name}
-          startLabel="Clock in (started work)"
-          endLabel="Clock out (finished work)"
-          openLabel="Still clocked in"
-          start={editing.clock_in}
-          end={editing.clock_out}
-          originalStart={editing.original_clock_in}
-          originalEnd={editing.original_clock_out}
-          note={editing.kind === 'team'
-            ? `${teamPlace(editing)}${editing.clocked_in_by_profile?.full_name ? ` · clocked in by ${editing.clocked_in_by_profile.full_name}` : ''}.`
-            : undefined}
-          onSubmit={async ({ start, end, reason }) => {
-            const save = editing.kind === 'team' ? adjustTeamShiftTimes : adjustShiftTimes
-            await save(editing.id, { clock_in: start, clock_out: end }, reason)
-          }}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      {editing && <EditDayShiftModal shift={editing} name={name} onClose={() => setEditing(null)} />}
     </section>
   )
 }

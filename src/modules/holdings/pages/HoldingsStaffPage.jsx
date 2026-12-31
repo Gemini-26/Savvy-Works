@@ -11,6 +11,7 @@ import StaffCard, { RolePill, ClockLine } from '../components/StaffCard'
 import TrailerMovesPanel from '../components/TrailerMovesPanel'
 import StaffRolePicker from '../components/StaffRolePicker'
 import AddStaffSheet from '../components/AddStaffSheet'
+import UserDayClockIns from '../../users/components/UserDayClockIns'
 import ClockOutStaff from '../components/ClockOutStaff'
 import { onWorkShiftChange } from '../../../shared/services/workShiftService'
 
@@ -92,6 +93,13 @@ function StaffSheet({ person, onClose, me, roles, onRolesChange, onChanged }) {
         )}
       </div>
 
+      <UserDayClockIns
+        profileId={person.id}
+        formerTeamMemberId={person.former_team_member_id}
+        name={person.full_name?.trim()}
+        canEdit={me?.role === 'admin'}
+      />
+
       <p className="text-xs text-gray-500">
         Passwords and moving people between Plumbing and Holdings are done by the Plumbing admins
         (Users › Department &amp; Login).
@@ -153,6 +161,13 @@ export default function HoldingsStaffPage({ profile }) {
           <h1 className="text-2xl font-black text-gray-900">My staff</h1>
           <p className="text-sm text-gray-500">Everyone who works in Savvy Holdings</p>
         </div>
+        <div className="flex flex-wrap justify-end gap-2">
+        <Link
+          to="/times"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-gray-900 hover:bg-gray-50"
+        >
+          <Clock size={16} style={{ color: HOLDINGS.blue }} /> Clock times
+        </Link>
         {roles && (
           <button
             type="button"
@@ -163,6 +178,7 @@ export default function HoldingsStaffPage({ profile }) {
             <UserPlus size={16} /> Add staff
           </button>
         )}
+        </div>
       </div>
 
       <ErrorNote>{error}</ErrorNote>

@@ -7,7 +7,7 @@ import { supabase } from '../../../lib/supabase'
 // (Users › New User / Department & Login). fetchMyStaffSummary gives one
 // person the same figures about themselves (their own card on Home/Dashboard).
 
-const STAFF_COLUMNS = 'id, full_name, role, phone, email, avatar_url, color, is_active, created_at, staff_role_id, staff_role:staff_role_id (id, name, access)'
+const STAFF_COLUMNS = 'id, full_name, role, phone, email, avatar_url, color, is_active, created_at, former_team_member_id, staff_role_id, staff_role:staff_role_id (id, name, access)'
 
 function check(error) {
   if (error) throw error
@@ -109,6 +109,57 @@ async function withWorkFigures(list) {
       lastCheck: myChecks[0] || null,
     }
   })
+}
+
+// ── Clock times ─────────────────────────────────────────────
+// Every clock-in of the Holdings staff for the "Clock times" screen: all the
+// open ones, plus the finished ones that started between two instants (`to`
+// exclusive), newest first. Like the Plumbing timesheets it includes the ones
+// a Team Leader tapped on someone's old team member record (kind 'team').
+export async function fetchHoldingsClockTimes({ from, to }) {
+  const { data: staff, error } = await supabase
+    .from('profiles')
+    .select(STAFF_COLUMNS)
+    .eq('division', 'holdings')
+    .order('full_name')
+  check(error)
+  const people = staff || []
+  const byProfile = new Map(people.map(p => [p.id, p]))
+  const byTeamMember = new Map(people.filter(p => p.former_team_member_id).map(p => [p.former_team_member_id, p]))
+
+  const range = `clock_out.is.null,and(clock_in.gte.${from},clock_in.lt.${to})`
+  const [own, team] = await Promise.all([
+    fetchAllRows(() => supabase
+      .from('work_shifts')
+      .select('*, clocked_out_by_profile:clocked_out_by (full_name)')
+      .in('technician_id', [...byProfile.keys()])
+      .or(range)),
+    byTeamMember.size === 0 ? [] : fetchAllRows(() => supabase
+      .from('team_member_shifts')
+      .select('*, clocked_in_by_profile:clocked_in_by (full_name), clocked_out_by_profile:clocked_out_by (full_name)')
+      .in('team_member_id', [...byTeamMember.keys()])
+      .or(range)),
+  ])
+  const shifts = [
+    ...own.map(s => ({ ...s, kind: 'own', person: byProfile.get(s.technician_id) })),
+    ...team.map(s => ({ ...s, kind: 'team', person: byTeamMember.get(s.team_member_id) })),
+  ].sort((a, b) => new Date(b.clock_in) - new Date(a.clock_in))
+  return { people, shifts }
+}
+
+// Supabase returns at most 1000 rows a request.
+async function fetchAllRows(query) {
+  const rows = []
+  const PAGE = 1000
+  for (let start = 0; ; start += PAGE) {
+    const { data, error } = await query()
+      .order('clock_in', { ascending: false })
+      .order('id')
+      .range(start, start + PAGE - 1)
+    check(error)
+    rows.push(...(data || []))
+    if (!data || data.length < PAGE) return rows
+  }
 }
 
 // ── Trailer moves for the manager's graphs ──────────────────

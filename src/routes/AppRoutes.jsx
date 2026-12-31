@@ -40,6 +40,7 @@ import HoldingsRegisterPage from '../modules/holdings/pages/HoldingsRegisterPage
 import HoldingsClientsPage from '../modules/holdings/pages/HoldingsClientsPage'
 import HoldingsClientPage from '../modules/holdings/pages/HoldingsClientPage'
 import HoldingsStaffPage from '../modules/holdings/pages/HoldingsStaffPage'
+import HoldingsTimesPage from '../modules/holdings/pages/HoldingsTimesPage'
 import HoldingsRepairsPage from '../modules/holdings/pages/HoldingsRepairsPage'
 import HoldingsTrailerPage from '../modules/holdings/pages/HoldingsTrailerPage'
 import HoldingsInspectionPage from '../modules/holdings/pages/HoldingsInspectionPage'
@@ -174,6 +175,7 @@ export default function AppRoutes({ session }) {
             <Route path="clients" element={<HoldingsClientsPage profile={profile} />} />
             <Route path="clients/:id" element={<HoldingsClientPage profile={profile} />} />
             <Route path="staff" element={<HoldingsStaffPage profile={profile} />} />
+            <Route path="times" element={<HoldingsTimesPage profile={profile} />} />
             <Route path="repairs" element={<HoldingsRepairsPage profile={profile} />} />
             <Route path="checklist" element={<HoldingsChecklistPage />} />
             {holdingsTrailerRoutes}

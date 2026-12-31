@@ -113,3 +113,19 @@ export function describeOnSiteCrew(session) {
   const crew = names.length ? `With ${names.join(', ')}` : 'No crew'
   return session.site ? `${crew} · ${session.site}` : crew
 }
+
+// Closed clock-ins joined where they overlap, so someone clocked in twice for
+// the same hours (own phone + a Team Leader) isn't paid those hours twice.
+export function mergeRanges(shifts) {
+  const sorted = shifts
+    .filter(s => s.clock_in && s.clock_out)
+    .map(s => ({ start: new Date(s.clock_in).getTime(), end: new Date(s.clock_out).getTime() }))
+    .sort((a, b) => a.start - b.start)
+  const out = []
+  for (const r of sorted) {
+    const last = out[out.length - 1]
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end)
+    else out.push({ ...r })
+  }
+  return out.map(r => ({ clock_in: new Date(r.start).toISOString(), clock_out: new Date(r.end).toISOString() }))
+}

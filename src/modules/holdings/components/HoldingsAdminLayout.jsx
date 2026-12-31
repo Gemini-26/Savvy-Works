@@ -1,5 +1,5 @@
 import { Outlet, NavLink } from 'react-router-dom'
-import { LayoutDashboard, Truck, Building2, Users, Wrench, User, LogOut, ListChecks } from 'lucide-react'
+import { LayoutDashboard, Truck, Building2, Users, Wrench, User, LogOut, ListChecks, Clock } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import NotificationBell from '../../../shared/components/NotificationBell'
 import RefreshButton from '../../../shared/components/RefreshButton'
@@ -14,6 +14,8 @@ const NAV = [
   { to: '/trailers', label: 'Trailers',  icon: Truck },
   { to: '/clients',  label: 'Clients',   icon: Building2 },
   { to: '/staff',    label: 'My staff',  icon: Users },
+  // Computer sidebar only: on a phone it's the "Clock times" button on My staff.
+  { to: '/times',    label: 'Clock times', icon: Clock, sidebarOnly: true },
   { to: '/repairs',  label: 'Repairs',   icon: Wrench },
   // Computer sidebar only (the phone bar is full): on a phone it's the
   // "Checklist" button on the Trailers page.
